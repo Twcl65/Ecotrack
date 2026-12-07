@@ -2,7 +2,182 @@
 
 ALTER TABLE public.vehicles
   ADD COLUMN IF NOT EXISTS last_maintenance_odometer_km NUMERIC(10, 1),
-  ADD COLUMN IF NOT EXISTS next_maintenance_odometer_km NUMERIC(10, 1);
+  ADD COLUMN IF NOT EXISTS next_maintenance_odometer_km NUMERIC(10, 1),
+  ADD COLUMN IF NOT EXISTS photo_path TEXT;
+
+CREATE TABLE IF NOT EXISTS public.vehicle_maintenance_records (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  vehicle_id UUID NOT NULL REFERENCES public.vehicles(id) ON DELETE CASCADE,
+  maintenance_request_id UUID,
+  service_type TEXT NOT NULL,
+  scheduled_date DATE NOT NULL,
+  target_odometer_km NUMERIC(10, 1),
+  status TEXT NOT NULL DEFAULT 'scheduled'
+    CHECK (status IN ('scheduled', 'in_progress', 'completed', 'cancelled')),
+  notes TEXT,
+  completed_at DATE,
+  completed_odometer_km NUMERIC(10, 1),
+  created_by UUID NOT NULL REFERENCES auth.users(id) ON DELETE RESTRICT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.vehicle_maintenance_records
+  ADD COLUMN IF NOT EXISTS maintenance_request_id UUID;
+
+CREATE INDEX IF NOT EXISTS vehicle_maintenance_records_vehicle_date_idx
+  ON public.vehicle_maintenance_records (vehicle_id, scheduled_date DESC);
+CREATE INDEX IF NOT EXISTS vehicle_maintenance_records_status_date_idx
+  ON public.vehicle_maintenance_records (status, scheduled_date);
+CREATE UNIQUE INDEX IF NOT EXISTS vehicle_maintenance_records_request_id_idx
+  ON public.vehicle_maintenance_records (maintenance_request_id)
+  WHERE maintenance_request_id IS NOT NULL;
+
+ALTER TABLE public.vehicle_maintenance_records ENABLE ROW LEVEL SECURITY;
+GRANT SELECT, INSERT, UPDATE ON public.vehicle_maintenance_records TO authenticated;
+
+DROP POLICY IF EXISTS "Admins manage vehicle maintenance records"
+  ON public.vehicle_maintenance_records;
+CREATE POLICY "Admins manage vehicle maintenance records"
+  ON public.vehicle_maintenance_records
+  FOR ALL TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.system_users
+      WHERE system_users.id = auth.uid()
+        AND system_users.role = 'admin'
+    )
+  )
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.system_users
+      WHERE system_users.id = auth.uid()
+        AND system_users.role = 'admin'
+    )
+  );
+
+CREATE OR REPLACE FUNCTION public.sync_vehicle_maintenance_record()
+RETURNS TRIGGER
+LANGUAGE PLPGSQL
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_service_type TEXT;
+  v_scheduled_date DATE;
+  v_target_odometer NUMERIC(10, 1);
+  v_completed_transition BOOLEAN := FALSE;
+BEGIN
+  IF NEW.status = 'completed' THEN
+    IF TG_OP = 'INSERT' THEN
+      v_completed_transition := TRUE;
+    ELSIF OLD.status IS DISTINCT FROM 'completed' THEN
+      v_completed_transition := TRUE;
+    END IF;
+  END IF;
+
+  IF v_completed_transition THEN
+    UPDATE public.vehicles
+    SET last_maintenance_date = COALESCE(NEW.completed_at, CURRENT_DATE),
+        last_maintenance_odometer_km = COALESCE(
+          NEW.completed_odometer_km,
+          last_maintenance_odometer_km
+        ),
+        updated_at = NOW()
+    WHERE id = NEW.vehicle_id
+      AND (
+        last_maintenance_date IS NULL
+        OR last_maintenance_date <= COALESCE(NEW.completed_at, CURRENT_DATE)
+      );
+  END IF;
+
+  SELECT service_type, scheduled_date, target_odometer_km
+  INTO v_service_type, v_scheduled_date, v_target_odometer
+  FROM public.vehicle_maintenance_records
+  WHERE vehicle_id = NEW.vehicle_id
+    AND status IN ('scheduled', 'in_progress')
+  ORDER BY scheduled_date ASC, created_at ASC
+  LIMIT 1;
+
+  UPDATE public.vehicles
+  SET maintenance_type = v_service_type,
+      next_maintenance_date = v_scheduled_date,
+      next_maintenance_odometer_km = v_target_odometer,
+      updated_at = NOW()
+  WHERE id = NEW.vehicle_id;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS vehicle_maintenance_record_sync
+  ON public.vehicle_maintenance_records;
+CREATE TRIGGER vehicle_maintenance_record_sync
+  AFTER INSERT OR UPDATE ON public.vehicle_maintenance_records
+  FOR EACH ROW
+  EXECUTE FUNCTION public.sync_vehicle_maintenance_record();
+
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+  'vehicle-photos',
+  'vehicle-photos',
+  true,
+  5242880,
+  ARRAY['image/jpeg', 'image/png', 'image/webp']
+)
+ON CONFLICT (id) DO UPDATE
+SET public = true,
+    file_size_limit = 5242880,
+    allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp'];
+
+DROP POLICY IF EXISTS "Admins upload vehicle photos" ON storage.objects;
+CREATE POLICY "Admins upload vehicle photos"
+  ON storage.objects FOR INSERT TO authenticated
+  WITH CHECK (
+    bucket_id = 'vehicle-photos'
+    AND EXISTS (
+      SELECT 1 FROM public.system_users
+      WHERE system_users.id = auth.uid()
+        AND system_users.role = 'admin'
+    )
+  );
+
+DROP POLICY IF EXISTS "Public read vehicle photos" ON storage.objects;
+CREATE POLICY "Public read vehicle photos"
+  ON storage.objects FOR SELECT TO public
+  USING (bucket_id = 'vehicle-photos');
+
+DROP POLICY IF EXISTS "Admins update vehicle photos" ON storage.objects;
+CREATE POLICY "Admins update vehicle photos"
+  ON storage.objects FOR UPDATE TO authenticated
+  USING (
+    bucket_id = 'vehicle-photos'
+    AND EXISTS (
+      SELECT 1 FROM public.system_users
+      WHERE system_users.id = auth.uid()
+        AND system_users.role = 'admin'
+    )
+  )
+  WITH CHECK (
+    bucket_id = 'vehicle-photos'
+    AND EXISTS (
+      SELECT 1 FROM public.system_users
+      WHERE system_users.id = auth.uid()
+        AND system_users.role = 'admin'
+    )
+  );
+
+DROP POLICY IF EXISTS "Admins delete vehicle photos" ON storage.objects;
+CREATE POLICY "Admins delete vehicle photos"
+  ON storage.objects FOR DELETE TO authenticated
+  USING (
+    bucket_id = 'vehicle-photos'
+    AND EXISTS (
+      SELECT 1 FROM public.system_users
+      WHERE system_users.id = auth.uid()
+        AND system_users.role = 'admin'
+    )
+  );
 
 ALTER TABLE public.collection_schedules
   ADD COLUMN IF NOT EXISTS vehicle_id UUID REFERENCES public.vehicles(id) ON DELETE SET NULL,
@@ -32,6 +207,7 @@ CREATE TABLE IF NOT EXISTS public.vehicle_maintenance_requests (
     )
   ),
   description TEXT NOT NULL,
+  preferred_maintenance_month TEXT,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (
     status IN ('pending', 'approved', 'in_progress', 'completed', 'rejected')
   ),
@@ -43,7 +219,34 @@ CREATE TABLE IF NOT EXISTS public.vehicle_maintenance_requests (
 );
 
 ALTER TABLE public.vehicle_maintenance_requests
-  ADD COLUMN IF NOT EXISTS scheduled_maintenance_date DATE;
+  ADD COLUMN IF NOT EXISTS scheduled_maintenance_date DATE,
+  ADD COLUMN IF NOT EXISTS preferred_maintenance_month TEXT;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'vehicle_maintenance_records_request_fk'
+      AND conrelid = 'public.vehicle_maintenance_records'::regclass
+  ) THEN
+    ALTER TABLE public.vehicle_maintenance_records
+      ADD CONSTRAINT vehicle_maintenance_records_request_fk
+      FOREIGN KEY (maintenance_request_id)
+      REFERENCES public.vehicle_maintenance_requests(id)
+      ON DELETE SET NULL;
+  END IF;
+END;
+$$;
+
+ALTER TABLE public.vehicle_maintenance_requests
+  DROP CONSTRAINT IF EXISTS vehicle_maintenance_requests_preferred_month_check;
+ALTER TABLE public.vehicle_maintenance_requests
+  ADD CONSTRAINT vehicle_maintenance_requests_preferred_month_check
+  CHECK (
+    preferred_maintenance_month IS NULL
+    OR preferred_maintenance_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'
+  );
 
 ALTER TABLE public.vehicle_maintenance_requests
   DROP CONSTRAINT IF EXISTS vehicle_maintenance_requests_request_type_check;
@@ -119,9 +322,62 @@ CREATE POLICY "Drivers read own vehicle maintenance requests"
   FOR SELECT TO authenticated
   USING (driver_id = auth.uid());
 
+DROP POLICY IF EXISTS "Drivers read vehicles from own maintenance requests"
+  ON public.vehicles;
+CREATE POLICY "Drivers read vehicles from own maintenance requests"
+  ON public.vehicles
+  FOR SELECT TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1
+      FROM public.vehicle_maintenance_requests AS own_request
+      WHERE own_request.vehicle_id = vehicles.id
+        AND own_request.driver_id = auth.uid()
+    )
+  );
+
+DROP POLICY IF EXISTS "Drivers read vehicles from own schedules"
+  ON public.vehicles;
+CREATE POLICY "Drivers read vehicles from own schedules"
+  ON public.vehicles
+  FOR SELECT TO authenticated
+  USING (
+    status = 'active'
+    AND EXISTS (
+      SELECT 1
+      FROM public.collection_schedules AS schedule
+      JOIN public.system_users AS driver
+        ON driver.id = auth.uid()
+      WHERE schedule.vehicle_id = vehicles.id
+        AND driver.role = 'driver'
+        AND driver.status = 'active'
+        AND driver.archived_at IS NULL
+        AND schedule.archived_at IS NULL
+        AND schedule.status IN ('pending', 'ongoing', 'completed')
+        AND lower(regexp_replace(
+          btrim(schedule.driver),
+          '\s+',
+          ' ',
+          'g'
+        )) = lower(regexp_replace(
+          btrim(concat_ws(
+            ' ',
+            driver.first_name,
+            driver.middle_name,
+            driver.last_name
+          )),
+          '\s+',
+          ' ',
+          'g'
+        ))
+    )
+  );
+
 DROP POLICY IF EXISTS "Drivers request maintenance for assigned vehicles"
   ON public.vehicle_maintenance_requests;
-CREATE POLICY "Drivers request maintenance for assigned vehicles"
+DROP POLICY IF EXISTS "Drivers request maintenance for scheduled vehicles"
+  ON public.vehicle_maintenance_requests;
+CREATE POLICY "Drivers request maintenance for scheduled vehicles"
   ON public.vehicle_maintenance_requests
   FOR INSERT TO authenticated
   WITH CHECK (
@@ -134,27 +390,53 @@ CREATE POLICY "Drivers request maintenance for assigned vehicles"
         AND system_users.archived_at IS NULL
     )
     AND EXISTS (
-      SELECT 1 FROM public.vehicles
-      JOIN public.system_users
-        ON system_users.id = auth.uid()
-      WHERE vehicles.id = vehicle_maintenance_requests.vehicle_id
-        AND vehicles.status = 'active'
-        AND lower(regexp_replace(
-          btrim(vehicles.assigned_driver),
-          '\s+',
-          ' ',
-          'g'
-        )) = lower(regexp_replace(
-          btrim(concat_ws(
+      SELECT 1
+      FROM public.vehicles AS vehicle
+      JOIN public.system_users AS driver
+        ON driver.id = auth.uid()
+      WHERE vehicle.id = vehicle_maintenance_requests.vehicle_id
+        AND vehicle.status = 'active'
+        AND (
+          lower(regexp_replace(
+            btrim(vehicle.assigned_driver),
+            '\s+',
             ' ',
-            system_users.first_name,
-            system_users.middle_name,
-            system_users.last_name
-          )),
-          '\s+',
-          ' ',
-          'g'
-        ))
+            'g'
+          )) = lower(regexp_replace(
+            btrim(concat_ws(
+              ' ',
+              driver.first_name,
+              driver.middle_name,
+              driver.last_name
+            )),
+            '\s+',
+            ' ',
+            'g'
+          ))
+          OR EXISTS (
+            SELECT 1
+            FROM public.collection_schedules AS schedule
+            WHERE schedule.vehicle_id = vehicle.id
+              AND schedule.archived_at IS NULL
+              AND schedule.status IN ('pending', 'ongoing', 'completed')
+              AND lower(regexp_replace(
+                btrim(schedule.driver),
+                '\s+',
+                ' ',
+                'g'
+              )) = lower(regexp_replace(
+                btrim(concat_ws(
+                  ' ',
+                  driver.first_name,
+                  driver.middle_name,
+                  driver.last_name
+                )),
+                '\s+',
+                ' ',
+                'g'
+              ))
+          )
+        )
     )
   );
 
@@ -189,10 +471,25 @@ BEGIN
     FROM public.vehicles AS v
     WHERE v.id = NEW.vehicle_id
       AND v.status = 'active'
-      AND lower(regexp_replace(btrim(v.assigned_driver), '\s+', ' ', 'g'))
-        = lower(regexp_replace(v_driver_name, '\s+', ' ', 'g'))
+      AND (
+        lower(regexp_replace(btrim(v.assigned_driver), '\s+', ' ', 'g'))
+          = lower(regexp_replace(v_driver_name, '\s+', ' ', 'g'))
+        OR EXISTS (
+          SELECT 1
+          FROM public.collection_schedules AS schedule
+          WHERE schedule.vehicle_id = v.id
+            AND schedule.archived_at IS NULL
+            AND schedule.status IN ('pending', 'ongoing', 'completed')
+            AND lower(regexp_replace(
+              btrim(schedule.driver),
+              '\s+',
+              ' ',
+              'g'
+            )) = lower(regexp_replace(v_driver_name, '\s+', ' ', 'g'))
+        )
+      )
   ) THEN
-    RAISE EXCEPTION 'You can only request maintenance for your assigned vehicle.';
+    RAISE EXCEPTION 'You can only request maintenance for a vehicle assigned to you on a schedule.';
   END IF;
 
   NEW.driver_id := auth.uid();
@@ -431,11 +728,13 @@ SET search_path = ''
 AS $$
 DECLARE
   v_vehicle_id UUID;
+  v_selected_vehicle_id UUID;
   v_odometer NUMERIC(10, 1);
 BEGIN
   IF NEW.status = 'ongoing'
      AND (TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM 'ongoing')
      AND NEW.odometer_applied_at IS NULL THEN
+    v_selected_vehicle_id := NEW.vehicle_id;
     NEW.actual_distance_km := 0;
     NEW.odometer_end_km := NULL;
     NEW.last_gps_latitude := NULL;
@@ -444,21 +743,35 @@ BEGIN
     NEW.vehicle_id := NULL;
     NEW.odometer_start_km := NULL;
 
-    SELECT v.id, v.current_odometer_km
-    INTO v_vehicle_id, v_odometer
-    FROM public.routes AS r
-    JOIN public.vehicles AS v
-      ON upper(btrim(v.vehicle_code)) = upper(btrim(r.vehicle_id))
-    WHERE r.id = NEW.route_id
-      AND v.status = 'active'
-      AND lower(regexp_replace(btrim(v.assigned_driver), '\s+', ' ', 'g'))
-        = lower(regexp_replace(btrim(NEW.driver), '\s+', ' ', 'g'))
-    ORDER BY v.created_at
-    LIMIT 1;
+    IF v_selected_vehicle_id IS NOT NULL THEN
+      SELECT v.id, v.current_odometer_km
+      INTO v_vehicle_id, v_odometer
+      FROM public.vehicles AS v
+      WHERE v.id = v_selected_vehicle_id
+        AND v.status = 'active';
 
-    IF FOUND THEN
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'Selected schedule vehicle is not active.';
+      END IF;
       NEW.vehicle_id := v_vehicle_id;
       NEW.odometer_start_km := v_odometer;
+    ELSE
+      SELECT v.id, v.current_odometer_km
+      INTO v_vehicle_id, v_odometer
+      FROM public.routes AS r
+      JOIN public.vehicles AS v
+        ON upper(btrim(v.vehicle_code)) = upper(btrim(r.vehicle_id))
+      WHERE r.id = NEW.route_id
+        AND v.status = 'active'
+        AND lower(regexp_replace(btrim(v.assigned_driver), '\s+', ' ', 'g'))
+          = lower(regexp_replace(btrim(NEW.driver), '\s+', ' ', 'g'))
+      ORDER BY v.created_at
+      LIMIT 1;
+
+      IF FOUND THEN
+        NEW.vehicle_id := v_vehicle_id;
+        NEW.odometer_start_km := v_odometer;
+      END IF;
     END IF;
   END IF;
 
@@ -533,34 +846,128 @@ LANGUAGE PLPGSQL
 SECURITY DEFINER
 SET search_path = ''
 AS $$
+DECLARE
+  v_current_odometer NUMERIC(10, 1);
+  v_record_status TEXT;
+  v_completed_at DATE;
+  v_completed_odometer NUMERIC(10, 1);
 BEGIN
-  IF NEW.status = 'approved'
-     AND NEW.scheduled_maintenance_date IS NOT NULL
+  IF NEW.status IN ('approved', 'in_progress', 'completed')
+     AND NEW.reviewed_by IS NOT NULL
      AND (
-       OLD.status IS DISTINCT FROM NEW.status
-       OR OLD.scheduled_maintenance_date IS DISTINCT FROM NEW.scheduled_maintenance_date
+       NEW.status IS DISTINCT FROM OLD.status
+       OR NEW.scheduled_maintenance_date
+         IS DISTINCT FROM OLD.scheduled_maintenance_date
      ) THEN
-    UPDATE public.vehicles
-    SET next_maintenance_date = NEW.scheduled_maintenance_date,
-        maintenance_type = NEW.request_type,
-        updated_at = NOW()
+    SELECT current_odometer_km
+    INTO v_current_odometer
+    FROM public.vehicles
     WHERE id = NEW.vehicle_id;
-  END IF;
 
-  IF NEW.status = 'completed' AND OLD.status IS DISTINCT FROM 'completed' THEN
-    UPDATE public.vehicles
-    SET last_maintenance_date = COALESCE(
-          NEW.scheduled_maintenance_date,
-          CURRENT_DATE
-        ),
-        last_maintenance_odometer_km = current_odometer_km,
+    v_record_status := CASE NEW.status
+      WHEN 'approved' THEN 'scheduled'
+      ELSE NEW.status
+    END;
+    v_completed_at := CASE
+      WHEN NEW.status = 'completed' THEN CURRENT_DATE
+      ELSE NULL
+    END;
+    v_completed_odometer := CASE
+      WHEN NEW.status = 'completed' THEN v_current_odometer
+      ELSE NULL
+    END;
+
+    INSERT INTO public.vehicle_maintenance_records (
+      vehicle_id,
+      maintenance_request_id,
+      service_type,
+      scheduled_date,
+      status,
+      notes,
+      completed_at,
+      completed_odometer_km,
+      created_by
+    )
+    VALUES (
+      NEW.vehicle_id,
+      NEW.id,
+      NEW.request_type,
+      COALESCE(NEW.scheduled_maintenance_date, CURRENT_DATE),
+      v_record_status,
+      concat_ws(
+        E'\n\n',
+        NULLIF(btrim(NEW.description), ''),
+        CASE
+          WHEN NULLIF(btrim(NEW.admin_note), '') IS NULL THEN NULL
+          ELSE 'Admin note: ' || btrim(NEW.admin_note)
+        END
+      ),
+      v_completed_at,
+      v_completed_odometer,
+      NEW.reviewed_by
+    )
+    ON CONFLICT (maintenance_request_id) WHERE maintenance_request_id IS NOT NULL
+    DO UPDATE SET
+      vehicle_id = EXCLUDED.vehicle_id,
+      service_type = EXCLUDED.service_type,
+      scheduled_date = EXCLUDED.scheduled_date,
+      status = EXCLUDED.status,
+      notes = EXCLUDED.notes,
+      completed_at = EXCLUDED.completed_at,
+      completed_odometer_km = EXCLUDED.completed_odometer_km,
+      updated_at = NOW();
+  ELSIF NEW.status IN ('pending', 'rejected') THEN
+    UPDATE public.vehicle_maintenance_records
+    SET status = 'cancelled',
         updated_at = NOW()
-    WHERE id = NEW.vehicle_id;
+    WHERE maintenance_request_id = NEW.id
+      AND status IN ('scheduled', 'in_progress');
   END IF;
 
   RETURN NEW;
 END;
 $$;
+
+INSERT INTO public.vehicle_maintenance_records (
+  vehicle_id,
+  maintenance_request_id,
+  service_type,
+  scheduled_date,
+  status,
+  notes,
+  completed_at,
+  completed_odometer_km,
+  created_by
+)
+SELECT
+  request.vehicle_id,
+  request.id,
+  request.request_type,
+  COALESCE(request.scheduled_maintenance_date, request.updated_at::DATE),
+  CASE request.status
+    WHEN 'approved' THEN 'scheduled'
+    ELSE request.status
+  END,
+  concat_ws(
+    E'\n\n',
+    NULLIF(btrim(request.description), ''),
+    CASE
+      WHEN NULLIF(btrim(request.admin_note), '') IS NULL THEN NULL
+      ELSE 'Admin note: ' || btrim(request.admin_note)
+    END
+  ),
+  CASE
+    WHEN request.status = 'completed' THEN request.updated_at::DATE
+    ELSE NULL
+  END,
+  NULL::NUMERIC(10, 1),
+  request.reviewed_by
+FROM public.vehicle_maintenance_requests AS request
+JOIN public.vehicles AS vehicle ON vehicle.id = request.vehicle_id
+WHERE request.status IN ('approved', 'in_progress', 'completed')
+  AND request.reviewed_by IS NOT NULL
+ON CONFLICT (maintenance_request_id) WHERE maintenance_request_id IS NOT NULL
+DO NOTHING;
 
 DROP TRIGGER IF EXISTS vehicle_maintenance_request_completed
   ON public.vehicle_maintenance_requests;

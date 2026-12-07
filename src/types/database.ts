@@ -261,6 +261,7 @@ export type VehicleRow = {
   plate_number: string;
   vehicle_type: "Small Truck" | "Large Truck" | "Other";
   model: string;
+  photo_path: string | null;
   assigned_driver: string | null;
   starting_odometer_km: number;
   current_odometer_km: number;
@@ -274,6 +275,22 @@ export type VehicleRow = {
   updated_at: string;
 };
 
+export type VehicleMaintenanceRecordRow = {
+  id: string;
+  vehicle_id: string;
+  maintenance_request_id: string | null;
+  service_type: string;
+  scheduled_date: string;
+  target_odometer_km: number | null;
+  status: "scheduled" | "in_progress" | "completed" | "cancelled";
+  notes: string | null;
+  completed_at: string | null;
+  completed_odometer_km: number | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+};
+
 export type VehicleMaintenanceRequestRow = {
   id: string;
   vehicle_id: string;
@@ -281,6 +298,7 @@ export type VehicleMaintenanceRequestRow = {
   driver_name: string;
   request_type: string;
   description: string;
+  preferred_maintenance_month: string | null;
   status: "pending" | "approved" | "in_progress" | "completed" | "rejected";
   admin_note: string | null;
   scheduled_maintenance_date: string | null;
@@ -619,14 +637,37 @@ export type Database = {
           | "updated_at"
           | "last_maintenance_odometer_km"
           | "next_maintenance_odometer_km"
+          | "photo_path"
         > & {
           id?: string;
           created_at?: string;
           updated_at?: string;
           last_maintenance_odometer_km?: number | null;
           next_maintenance_odometer_km?: number | null;
+          photo_path?: string | null;
         };
         Update: Partial<VehicleRow>;
+        Relationships: [];
+      };
+      vehicle_maintenance_records: {
+        Row: VehicleMaintenanceRecordRow;
+        Insert: Omit<
+          VehicleMaintenanceRecordRow,
+          | "id"
+          | "maintenance_request_id"
+          | "created_at"
+          | "updated_at"
+          | "completed_at"
+          | "completed_odometer_km"
+        > & {
+          id?: string;
+          maintenance_request_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+          completed_at?: string | null;
+          completed_odometer_km?: number | null;
+        };
+        Update: Partial<VehicleMaintenanceRecordRow>;
         Relationships: [];
       };
       vehicle_maintenance_requests: {
@@ -639,6 +680,7 @@ export type Database = {
           | "reviewed_by"
           | "admin_note"
           | "scheduled_maintenance_date"
+          | "preferred_maintenance_month"
           | "status"
         > & {
           id?: string;
@@ -647,6 +689,7 @@ export type Database = {
           reviewed_by?: string | null;
           admin_note?: string | null;
           scheduled_maintenance_date?: string | null;
+          preferred_maintenance_month?: string | null;
           status?: VehicleMaintenanceRequestRow["status"];
         };
         Update: Partial<VehicleMaintenanceRequestRow>;

@@ -1,25 +1,30 @@
-import { getDriverOptions } from "@/lib/routes/data";
 import {
   getVehicleMaintenanceRequests,
+  getVehicleMaintenanceRecords,
   getVehicles,
 } from "@/lib/vehicles/data";
-import VehiclePageContent from "@/components/dashboard/vehicles/VehiclePageContent";
+import VehicleManagementContent from "@/components/dashboard/vehicles/VehicleManagementContent";
 
 export default async function VehiclesPage() {
-  const [vehicles, driverOptions, maintenanceRequests] = await Promise.all([
+  const [vehicles, maintenanceRequests, maintenanceRecords] = await Promise.all([
     getVehicles(),
-    getDriverOptions(),
     getVehicleMaintenanceRequests(),
+    getVehicleMaintenanceRecords(),
   ]);
 
   return (
-    <VehiclePageContent
-      key={maintenanceRequests
-        .map((request) => `${request.id}:${request.status}:${request.updatedAt}`)
-        .join("|")}
+    <VehicleManagementContent
+      key={[
+        ...maintenanceRequests.map(
+          (request) => `${request.id}:${request.status}:${request.updatedAt}`
+        ),
+        ...maintenanceRecords.map(
+          (record) => `${record.id}:${record.status}:${record.updatedAt}`
+        ),
+      ].join("|")}
       initialVehicles={vehicles}
-      driverOptions={driverOptions}
       initialMaintenanceRequests={maintenanceRequests}
+      initialMaintenanceRecords={maintenanceRecords}
     />
   );
 }

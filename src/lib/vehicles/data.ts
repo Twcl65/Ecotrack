@@ -3,6 +3,7 @@ import type {
   Vehicle,
   VehicleDisplayOption,
   VehicleMaintenanceRequest,
+  VehicleMaintenanceRecord,
   VehicleOption,
 } from "@/types/vehicles";
 
@@ -50,6 +51,7 @@ export async function getVehicles(): Promise<Vehicle[]> {
     plateNumber: row.plate_number,
     vehicleType: row.vehicle_type,
     model: row.model,
+    photoPath: row.photo_path,
     assignedDriver: row.assigned_driver,
     startingOdometerKm: Number(row.starting_odometer_km),
     currentOdometerKm: Number(row.current_odometer_km),
@@ -68,6 +70,56 @@ export async function getVehicles(): Promise<Vehicle[]> {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }));
+}
+
+export async function getVehicleMaintenanceRecords(): Promise<
+  VehicleMaintenanceRecord[]
+> {
+  const supabase = await getAdminClient();
+  const { data: records, error } = await supabase
+    .from("vehicle_maintenance_records")
+    .select("*")
+    .order("scheduled_date", { ascending: false });
+
+  if (error) {
+    throw new Error(`Could not load vehicle maintenance records: ${error.message}`);
+  }
+
+  const vehicleIds = [...new Set((records ?? []).map((record) => record.vehicle_id))];
+  const { data: vehicles, error: vehicleError } = vehicleIds.length
+    ? await supabase
+        .from("vehicles")
+        .select("id, vehicle_code, plate_number")
+        .in("id", vehicleIds)
+    : { data: [], error: null };
+
+  if (vehicleError) {
+    throw new Error(`Could not load vehicles for maintenance records: ${vehicleError.message}`);
+  }
+
+  const vehiclesById = new Map((vehicles ?? []).map((vehicle) => [vehicle.id, vehicle]));
+  return (records ?? []).map((record) => {
+    const vehicle = vehiclesById.get(record.vehicle_id);
+    return {
+      id: record.id,
+      vehicleId: record.vehicle_id,
+      vehicleCode: vehicle?.vehicle_code ?? "Vehicle unavailable",
+      plateNumber: vehicle?.plate_number ?? "",
+      serviceType: record.service_type,
+      scheduledDate: record.scheduled_date,
+      targetOdometerKm:
+        record.target_odometer_km === null ? null : Number(record.target_odometer_km),
+      status: record.status,
+      notes: record.notes,
+      completedAt: record.completed_at,
+      completedOdometerKm:
+        record.completed_odometer_km === null
+          ? null
+          : Number(record.completed_odometer_km),
+      createdAt: record.created_at,
+      updatedAt: record.updated_at,
+    };
+  });
 }
 
 export async function getActiveVehicleOptions(): Promise<VehicleOption[]> {
@@ -94,7 +146,7 @@ export async function getVehicleDisplayOptions(): Promise<VehicleDisplayOption[]
   const supabase = await getAdminClient();
   const { data, error } = await supabase
     .from("vehicles")
-    .select("vehicle_code, model, plate_number")
+    .select("vehicle_code, model, plate_number, current_odometer_km")
     .order("vehicle_code");
 
   if (error) {
@@ -105,6 +157,7 @@ export async function getVehicleDisplayOptions(): Promise<VehicleDisplayOption[]
     vehicleCode: row.vehicle_code,
     model: row.model,
     plateNumber: row.plate_number,
+    currentOdometerKm: Number(row.current_odometer_km),
   }));
 }
 
@@ -144,6 +197,7 @@ export async function getVehicleMaintenanceRequests(): Promise<
       driverName: request.driver_name,
       requestType: request.request_type,
       description: request.description,
+      preferredMaintenanceMonth: request.preferred_maintenance_month,
       status: request.status,
       adminNote: request.admin_note,
       scheduledMaintenanceDate: request.scheduled_maintenance_date,

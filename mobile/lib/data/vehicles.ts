@@ -1,4 +1,5 @@
 import { supabase } from "../supabase";
+import { todayIso } from "../date";
 
 export type DriverVehicle = {
   id: string;
@@ -16,8 +17,13 @@ export type DriverVehicle = {
 
 export type DriverVehicleMaintenanceRequest = {
   id: string;
+  vehicleId: string;
+  plateNumber?: string;
+  vehicleType?: string;
+  vehicleModel?: string;
   requestType: string;
   description: string;
+  preferredMaintenanceMonth: string | null;
   status: string;
   adminNote: string | null;
   scheduledMaintenanceDate: string | null;
@@ -36,6 +42,53 @@ export const VEHICLE_MAINTENANCE_REQUEST_TYPES = [
 export async function fetchAssignedVehicle(
   driverName: string
 ): Promise<DriverVehicle | null> {
+  const { data: schedules, error: scheduleError } = await supabase
+    .from("collection_schedules")
+    .select("vehicle_id, collection_date, status, time_start")
+    .eq("driver", driverName)
+    .is("archived_at", null)
+    .in("status", ["ongoing", "pending", "completed"])
+    .not("vehicle_id", "is", null)
+    .order("collection_date", { ascending: true })
+    .order("time_start", { ascending: true });
+
+  if (scheduleError) {
+    throw new Error(`Could not load your scheduled vehicle: ${scheduleError.message}`);
+  }
+
+  const today = todayIso();
+  const completedToday =
+    schedules?.filter(
+      (schedule) =>
+        schedule.status === "completed" && schedule.collection_date === today
+    ) ?? [];
+  const scheduledVehicle =
+    schedules?.find((schedule) => schedule.status === "ongoing") ??
+    schedules?.find(
+      (schedule) =>
+        schedule.status === "pending" && schedule.collection_date >= today
+    ) ??
+    completedToday[completedToday.length - 1];
+
+  if (scheduledVehicle?.vehicle_id) {
+    const { data: vehicle, error } = await supabase
+      .from("vehicles")
+      .select(
+        "id, vehicle_code, plate_number, vehicle_type, model, current_odometer_km, last_maintenance_date, last_maintenance_odometer_km, next_maintenance_date, next_maintenance_odometer_km, maintenance_type"
+      )
+      .eq("id", scheduledVehicle.vehicle_id)
+      .eq("status", "active")
+      .maybeSingle();
+
+    if (error) {
+      throw new Error(`Could not load your scheduled vehicle: ${error.message}`);
+    }
+
+    if (vehicle) {
+      return mapDriverVehicle(vehicle);
+    }
+  }
+
   const { data, error } = await supabase
     .from("vehicles")
     .select(
@@ -61,6 +114,22 @@ export async function fetchAssignedVehicle(
 
   if (!row) return null;
 
+  return mapDriverVehicle(row);
+}
+
+function mapDriverVehicle(row: {
+  id: string;
+  vehicle_code: string;
+  plate_number: string;
+  vehicle_type: string;
+  model: string;
+  current_odometer_km: number;
+  last_maintenance_date: string | null;
+  last_maintenance_odometer_km: number | null;
+  next_maintenance_date: string | null;
+  next_maintenance_odometer_km: number | null;
+  maintenance_type: string | null;
+}): DriverVehicle {
   return {
     id: row.id,
     vehicleCode: row.vehicle_code,
@@ -83,13 +152,13 @@ export async function fetchAssignedVehicle(
 }
 
 export async function fetchDriverVehicleMaintenanceRequests(
-  vehicleId: string,
   driverId: string
 ): Promise<DriverVehicleMaintenanceRequest[]> {
   const { data, error } = await supabase
     .from("vehicle_maintenance_requests")
-    .select("id, request_type, description, status, admin_note, scheduled_maintenance_date, requested_at, updated_at")
-    .eq("vehicle_id", vehicleId)
+    .select(
+      "id, vehicle_id, request_type, description, preferred_maintenance_month, status, admin_note, scheduled_maintenance_date, requested_at, updated_at"
+    )
     .eq("driver_id", driverId)
     .order("requested_at", { ascending: false });
 
@@ -97,10 +166,27 @@ export async function fetchDriverVehicleMaintenanceRequests(
     throw new Error(`Could not load maintenance requests: ${error.message}`);
   }
 
+  const vehicleIds = [...new Set((data ?? []).map((row) => row.vehicle_id))];
+  const { data: vehicles, error: vehicleError } = vehicleIds.length
+    ? await supabase
+        .from("vehicles")
+        .select("id, plate_number, vehicle_type, model")
+        .in("id", vehicleIds)
+    : { data: [], error: null };
+  if (vehicleError) {
+    throw new Error(`Could not load vehicles for maintenance requests: ${vehicleError.message}`);
+  }
+  const vehiclesById = new Map((vehicles ?? []).map((vehicle) => [vehicle.id, vehicle]));
+
   return (data ?? []).map((row) => ({
     id: row.id,
+    vehicleId: row.vehicle_id,
+    plateNumber: vehiclesById.get(row.vehicle_id)?.plate_number,
+    vehicleType: vehiclesById.get(row.vehicle_id)?.vehicle_type,
+    vehicleModel: vehiclesById.get(row.vehicle_id)?.model,
     requestType: row.request_type,
     description: row.description,
+    preferredMaintenanceMonth: row.preferred_maintenance_month,
     status: row.status,
     adminNote: row.admin_note,
     scheduledMaintenanceDate: row.scheduled_maintenance_date,
@@ -114,7 +200,9 @@ export async function fetchDriverVehicleMaintenanceNotifications(
 ): Promise<DriverVehicleMaintenanceRequest[]> {
   const { data, error } = await supabase
     .from("vehicle_maintenance_requests")
-    .select("id, request_type, description, status, admin_note, scheduled_maintenance_date, requested_at, updated_at")
+    .select(
+      "id, vehicle_id, request_type, description, preferred_maintenance_month, status, admin_note, scheduled_maintenance_date, requested_at, updated_at"
+    )
     .eq("driver_id", driverId)
     .order("updated_at", { ascending: false });
 
@@ -124,8 +212,10 @@ export async function fetchDriverVehicleMaintenanceNotifications(
 
   return (data ?? []).map((row) => ({
     id: row.id,
+    vehicleId: row.vehicle_id,
     requestType: row.request_type,
     description: row.description,
+    preferredMaintenanceMonth: row.preferred_maintenance_month,
     status: row.status,
     adminNote: row.admin_note,
     scheduledMaintenanceDate: row.scheduled_maintenance_date,
@@ -138,28 +228,64 @@ export async function submitVehicleMaintenanceRequest(params: {
   vehicleId: string;
   requestType: (typeof VEHICLE_MAINTENANCE_REQUEST_TYPES)[number];
   description: string;
-}): Promise<string | null> {
+  preferredMaintenanceMonth: string;
+}): Promise<
+  | { success: true; request: DriverVehicleMaintenanceRequest }
+  | { success: false; error: string }
+> {
   const description = params.description.trim();
-  if (!description) return "Describe the maintenance issue.";
-  if (description.length > 2000) return "Description must be 2,000 characters or fewer.";
+  if (!description) return { success: false, error: "Describe the maintenance issue." };
+  if (description.length > 2000) {
+    return { success: false, error: "Description must be 2,000 characters or fewer." };
+  }
   if (!VEHICLE_MAINTENANCE_REQUEST_TYPES.includes(params.requestType)) {
-    return "Select a valid request type.";
+    return { success: false, error: "Select a valid request type." };
+  }
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(params.preferredMaintenanceMonth)) {
+    return { success: false, error: "Select a valid preferred maintenance month." };
   }
 
   const {
     data: { user },
     error: authError,
   } = await supabase.auth.getUser();
-  if (authError) return authError.message;
-  if (!user) return "Sign in again before sending a maintenance request.";
+  if (authError) return { success: false, error: authError.message };
+  if (!user) {
+    return {
+      success: false,
+      error: "Sign in again before sending a maintenance request.",
+    };
+  }
 
-  const { error } = await supabase.from("vehicle_maintenance_requests").insert({
-    vehicle_id: params.vehicleId,
-    driver_id: user.id,
-    driver_name: "",
-    request_type: params.requestType,
-    description,
-  });
+  const { data, error } = await supabase
+    .from("vehicle_maintenance_requests")
+    .insert({
+      vehicle_id: params.vehicleId,
+      driver_id: user.id,
+      driver_name: "",
+      request_type: params.requestType,
+      description,
+      preferred_maintenance_month: params.preferredMaintenanceMonth,
+    })
+    .select(
+      "id, vehicle_id, request_type, description, preferred_maintenance_month, status, admin_note, scheduled_maintenance_date, requested_at, updated_at"
+    )
+    .single();
 
-  return error?.message ?? null;
+  if (error) return { success: false, error: error.message };
+  return {
+    success: true,
+    request: {
+      id: data.id,
+      vehicleId: data.vehicle_id,
+      requestType: data.request_type,
+      description: data.description,
+      preferredMaintenanceMonth: data.preferred_maintenance_month,
+      status: data.status,
+      adminNote: data.admin_note,
+      scheduledMaintenanceDate: data.scheduled_maintenance_date,
+      requestedAt: data.requested_at,
+      updatedAt: data.updated_at,
+    },
+  };
 }

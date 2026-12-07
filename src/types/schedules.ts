@@ -29,6 +29,7 @@ export type ScheduleFormValues = {
   timeStart: string;
   timeEnd: string;
   driver: string;
+  vehicleId: string;
   status: ScheduleStatus;
 };
 

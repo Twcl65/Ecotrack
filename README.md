@@ -31,7 +31,7 @@ The **service role key** is required for User Management to create login account
 
 ### 3. Set up the database
 
-Open the [Supabase SQL Editor](https://supabase.com/dashboard) and run `supabase/schema.sql`, followed by `supabase/users.sql` and `supabase/push-notifications.sql`. These scripts create the tables, RLS policies, seed data, signup trigger, and push event queue. Then run `supabase/monthly-collection-reports.sql`, `supabase/driver-garbage-collections.sql`, and `supabase/driver-collection-reporting.sql` to enable driver-submitted sack/kg totals in the admin Collection Report. Each schedule can have separate Input Collection and Calculate Collection records; only Input Collection contributes to the daily report totals. Run `supabase/vehicles.sql` and `supabase/vehicle-operations.sql` for the fleet, GPS odometer tracking, and driver maintenance requests and alerts. For immediate push delivery, deploy `supabase/functions/send-push` and configure the Database Webhook as described at the top of `supabase/push-notifications.sql`.
+Open the [Supabase SQL Editor](https://supabase.com/dashboard) and run `supabase/schema.sql`, followed by `supabase/users.sql` and `supabase/push-notifications.sql`. These scripts create the tables, RLS policies, seed data, signup trigger, and push event queue. Then run `supabase/monthly-collection-reports.sql`, `supabase/driver-garbage-collections.sql`, and `supabase/driver-collection-reporting.sql` to enable driver-submitted sack/kg totals in the admin Collection Report. Each schedule can have separate Input Collection and Calculate Collection records; only Input Collection contributes to the daily report totals. Run `supabase/vehicles.sql` and `supabase/vehicle-operations.sql` for the fleet, GPS odometer tracking, driver maintenance requests, vehicle photos, maintenance schedules/history, and driver access to vehicles on their own requests. Re-run `supabase/vehicle-operations.sql` on existing projects to add preferred maintenance month, vehicle photo storage, maintenance record tables, schedule-based vehicle access and maintenance requests, and schedule-selected odometer tracking. Vehicle-to-driver selection is managed on collection schedules; the driver's Manage Vehicle view uses their current or next scheduled vehicle. For immediate push delivery, deploy `supabase/functions/send-push` and configure the Database Webhook as described at the top of `supabase/push-notifications.sql`.
 
 ### 4. Create an admin user
 
@@ -40,9 +40,23 @@ Open the [Supabase SQL Editor](https://supabase.com/dashboard) and run `supabase
 **Option B — Supabase Dashboard:** In **Authentication** → **Users**, create a user with email and password.  
 For username-only login in the app, use email format: `yourusername@ecotrack.local`
 
+### Resetting the project to one admin
+
+`npm run reset:admin` performs a read-only preview by default. It requires `SUPABASE_DB_URL`, the Supabase URL, and the service-role key in the ignored `.env.local` file. `ADMIN_RESET_PASSWORD` is required only when applying the reset. Get the database connection string from Supabase Dashboard → **Settings** → **Database**. If the project reference cannot be inferred from a custom database host, also set `SUPABASE_PROJECT_REF` and `SUPABASE_DB_PROJECT_REF`.
+
+The reset preserves the database schema and creates or updates `admin@ecotrack.com`, then deletes other Auth users, all rows in public application tables, and all uploaded Storage objects. Back up the project first. To apply, provide the exact project reference shown in the Supabase project URL:
+
+```bash
+npm run reset:admin -- --apply --confirm-project-ref your-project-ref
+```
+
+The script does not store the admin password in source control. Keep the `.env.local` password value private and change the default password after the reset.
+
+For a manual SQL reset, keep `admin@ecotrack.com` in **Authentication → Users** and confirm its email. Run `supabase/reset-database.sql` first; it clears public tables and rebuilds the admin's profile and directory row, removing public foreign-key references that can block Auth deletion. Then empty Storage buckets in **Storage** and delete the non-admin Auth users from **Authentication → Users**. The SQL does not create/delete Auth users or change passwords; deleting `storage.objects` rows directly does not safely remove uploaded files.
+
 ### Password recovery setup
 
-In Supabase Dashboard → **Authentication** → **URL Configuration** → **Redirect URLs**, allow the web callback URL for each deployed site (for example, `http://localhost:3000/auth/callback` and `https://your-site.example.com/auth/callback`) and the mobile deep link `ecotrack://reset-password`. Password reset emails must use Supabase's confirmation URL so the recovery code is returned to the app. Configure a production SMTP provider in Supabase for dependable email delivery.
+In Supabase Dashboard → **Authentication** → **Emails** → **Reset Password**, update the email template to show the one-time code using `{{ .Token }}` (for example: `Your ECOTRACK password reset code is {{ .Token }}.`). Do not use `{{ .ConfirmationURL }}` for this code-based flow. Users enter the code in the website or mobile app, which verifies it before changing the password. Configure a production SMTP provider in Supabase for dependable email delivery.
 
 ### 5. Run the dev server
 

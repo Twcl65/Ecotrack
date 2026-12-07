@@ -11,8 +11,10 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AppButton from "@/components/AppButton";
 import AppHeader from "@/components/AppHeader";
+import AppSelect from "@/components/AppSelect";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { fontSize, radius, spacing, type ThemeColors } from "@/constants/theme";
@@ -34,12 +36,60 @@ function formatDate(value: string | null) {
   });
 }
 
+function getPreferredMonthOptions() {
+  const currentMonth = new Date();
+  return Array.from({ length: 12 }, (_, offset) => {
+    const date = new Date(
+      currentMonth.getFullYear(),
+      currentMonth.getMonth() + offset,
+      1
+    );
+    const value = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+    return {
+      value,
+      label: date.toLocaleDateString(undefined, {
+        year: "numeric",
+        month: "long",
+      }),
+    };
+  });
+}
+
+function formatMaintenanceMonth(value: string | null) {
+  if (!value) return "Not specified";
+  const [year, month] = value.split("-").map(Number);
+  return new Date(year, month - 1, 1).toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "long",
+  });
+}
+
+function formatRequestId(id: string) {
+  return `DMR-${id.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+}
+
+function formatSubmittedDate(value: string) {
+  return new Date(value).toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+}
+
 export default function DriverVehicleScreen() {
   const { profile } = useAuth();
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const preferredMonthOptions = useMemo(
+    () => getPreferredMonthOptions(),
+    []
+  );
   const [vehicle, setVehicle] = useState<DriverVehicle | null>(null);
   const [requests, setRequests] = useState<DriverVehicleMaintenanceRequest[]>([]);
+  const [expandedRequests, setExpandedRequests] = useState<Record<string, boolean>>({});
+  const [submittedRequest, setSubmittedRequest] =
+    useState<DriverVehicleMaintenanceRequest | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
@@ -48,10 +98,15 @@ export default function DriverVehicleScreen() {
       VEHICLE_MAINTENANCE_REQUEST_TYPES[0]
     );
   const [description, setDescription] = useState("");
+  const [preferredMaintenanceMonth, setPreferredMaintenanceMonth] = useState(
+    () => getPreferredMonthOptions()[0]?.value ?? ""
+  );
   const [error, setError] = useState("");
+  const driverId = profile?.id;
+  const driverName = profile?.fullName;
 
   const load = useCallback(async () => {
-    if (!profile?.id || !profile.fullName) {
+    if (!driverId || !driverName) {
       setVehicle(null);
       setRequests([]);
       setLoading(false);
@@ -61,13 +116,12 @@ export default function DriverVehicleScreen() {
     setLoading(true);
     setError("");
     try {
-      const assigned = await fetchAssignedVehicle(profile.fullName);
+      const [assigned, driverRequests] = await Promise.all([
+        fetchAssignedVehicle(driverName),
+        fetchDriverVehicleMaintenanceRequests(driverId),
+      ]);
       setVehicle(assigned);
-      setRequests(
-        assigned
-          ? await fetchDriverVehicleMaintenanceRequests(assigned.id, profile.id)
-          : []
-      );
+      setRequests(driverRequests);
     } catch (loadError) {
       setError(
         loadError instanceof Error
@@ -77,7 +131,7 @@ export default function DriverVehicleScreen() {
     } finally {
       setLoading(false);
     }
-  }, [profile?.fullName, profile?.id]);
+  }, [driverId, driverName]);
 
   useFocusEffect(
     useCallback(() => {
@@ -85,27 +139,176 @@ export default function DriverVehicleScreen() {
     }, [load])
   );
 
-  const activeRequest = requests.find((request) =>
-    ["pending", "approved", "in_progress"].includes(request.status)
+  const activeRequest = requests.find(
+    (request) =>
+      request.vehicleId === vehicle?.id &&
+      ["pending", "approved", "in_progress"].includes(request.status)
   );
 
   async function sendRequest() {
     if (!vehicle) return;
     setSaving(true);
     setError("");
-    const requestError = await submitVehicleMaintenanceRequest({
-      vehicleId: vehicle.id,
-      requestType,
-      description,
-    });
-    setSaving(false);
-    if (requestError) {
-      setError(requestError);
-      return;
+    try {
+      const result = await submitVehicleMaintenanceRequest({
+        vehicleId: vehicle.id,
+        requestType,
+        description,
+        preferredMaintenanceMonth,
+      });
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
+      setDescription("");
+      setModalOpen(false);
+      setSubmittedRequest(result.request);
+      await load();
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Could not submit the maintenance request."
+      );
+    } finally {
+      setSaving(false);
     }
+  }
+
+  function submitAnotherRequest() {
+    setSubmittedRequest(null);
+    setRequestType(VEHICLE_MAINTENANCE_REQUEST_TYPES[0]);
     setDescription("");
-    setModalOpen(false);
-    await load();
+    setPreferredMaintenanceMonth(
+      preferredMonthOptions[0]?.value ?? ""
+    );
+    setError("");
+    setModalOpen(true);
+  }
+
+  if (submittedRequest && vehicle) {
+    const submittedStatus = submittedRequest.status.replace("_", " ");
+    return (
+      <View
+        style={[
+          styles.successScreen,
+          {
+            paddingBottom: insets.bottom,
+          },
+        ]}
+      >
+        <AppHeader title="Request Submitted" showBack module="driver" />
+        <ScrollView
+          contentContainerStyle={styles.successContent}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.successCard}>
+            <View style={styles.successHeader}>
+              <View style={styles.successIcon}>
+                <Ionicons
+                  name="checkmark-circle"
+                  size={34}
+                  color={colors.primary}
+                />
+              </View>
+              <View style={styles.successHeaderText}>
+                <Text style={styles.successTitle}>
+                  Maintenance Request Submitted
+                </Text>
+                <Text style={styles.helper}>
+                  Your request was successfully submitted to the ECOTRACK
+                  admin.
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.detailsCard}>
+              <View style={styles.detailsHeader}>
+                <Text style={styles.detailsTitle}>Request Details</Text>
+                <Text style={styles.pendingBadge}>
+                  {submittedStatus.charAt(0).toUpperCase() +
+                    submittedStatus.slice(1)}
+                </Text>
+              </View>
+              {[
+                {
+                  icon: "document-text-outline" as const,
+                  label: "Request ID",
+                  value: formatRequestId(submittedRequest.id),
+                },
+                {
+                  icon: "person-outline" as const,
+                  label: "Driver Name",
+                  value: profile?.fullName ?? "Driver",
+                },
+                {
+                  icon: "car-outline" as const,
+                  label: "Vehicle Plate Number",
+                  value: vehicle.plateNumber,
+                },
+                {
+                  icon: "bus-outline" as const,
+                  label: "Vehicle Type",
+                  value: vehicle.vehicleType,
+                },
+                {
+                  icon: "construct-outline" as const,
+                  label: "Vehicle Model",
+                  value: vehicle.model,
+                },
+                {
+                  icon: "build-outline" as const,
+                  label: "Maintenance Type",
+                  value: submittedRequest.requestType,
+                },
+                {
+                  icon: "calendar-outline" as const,
+                  label: "Preferred Maintenance Month",
+                  value: formatMaintenanceMonth(
+                    submittedRequest.preferredMaintenanceMonth
+                  ),
+                },
+                {
+                  icon: "reader-outline" as const,
+                  label: "Description",
+                  value: submittedRequest.description,
+                },
+                {
+                  icon: "time-outline" as const,
+                  label: "Date Submitted",
+                  value: formatSubmittedDate(submittedRequest.requestedAt),
+                },
+              ].map((item) => (
+                <View key={item.label} style={styles.detailsRow}>
+                  <Ionicons
+                    name={item.icon}
+                    size={17}
+                    color={colors.textMuted}
+                  />
+                  <Text style={styles.detailsLabel}>{item.label}</Text>
+                  <Text style={styles.detailsValue}>{item.value}</Text>
+                </View>
+              ))}
+            </View>
+
+            <Pressable
+              accessibilityRole="button"
+              onPress={submitAnotherRequest}
+              style={styles.submitAnother}
+            >
+              <Ionicons
+                name="add-circle-outline"
+                size={21}
+                color={colors.primary}
+              />
+              <Text style={styles.submitAnotherText}>
+                Submit Another Request
+              </Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      </View>
+    );
   }
 
   return (
@@ -114,8 +317,10 @@ export default function DriverVehicleScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         {loading ? (
           <ActivityIndicator color={colors.primary} />
-        ) : vehicle ? (
+        ) : (
           <>
+            {vehicle ? (
+              <>
             <View style={styles.vehicleCard}>
               <View style={styles.vehicleHeading}>
                 <View style={styles.vehicleIcon}>
@@ -181,48 +386,148 @@ export default function DriverVehicleScreen() {
                 variant="primary"
               />
             )}
-
+              </>
+            ) : (
+              <View style={styles.emptyCard}>
+                <Ionicons name="bus-outline" size={32} color={colors.textMuted} />
+                <Text style={styles.sectionTitle}>No vehicle assigned</Text>
+                <Text style={styles.helper}>
+                  Ask an administrator to assign an active vehicle to your driver account.
+                </Text>
+              </View>
+            )}
             <View style={styles.requestList}>
               <Text style={styles.sectionTitle}>Maintenance Requests</Text>
               {requests.length ? (
-                requests.map((request) => (
-                  <View key={request.id} style={styles.requestCard}>
-                    <View style={styles.requestTop}>
-                      <Text style={styles.requestType}>{request.requestType}</Text>
-                      <Text style={styles.requestStatus}>
-                        {request.status.replace("_", " ")}
+                requests.map((request) => {
+                  const expanded = Boolean(expandedRequests[request.id]);
+                  const requestVehicle =
+                    request.vehicleId === vehicle?.id ? vehicle : null;
+                  const details = [
+                    {
+                      label: "Request ID",
+                      value: formatRequestId(request.id),
+                    },
+                    {
+                      label: "Driver Name",
+                      value: profile?.fullName ?? "Driver",
+                    },
+                    {
+                      label: "Vehicle Plate Number",
+                      value:
+                        request.plateNumber ??
+                        requestVehicle?.plateNumber ??
+                        "Unavailable",
+                    },
+                    {
+                      label: "Vehicle Type",
+                      value:
+                        request.vehicleType ??
+                        requestVehicle?.vehicleType ??
+                        "Unavailable",
+                    },
+                    {
+                      label: "Vehicle Model",
+                      value:
+                        request.vehicleModel ??
+                        requestVehicle?.model ??
+                        "Unavailable",
+                    },
+                    {
+                      label: "Maintenance Type",
+                      value: request.requestType,
+                    },
+                    {
+                      label: "Preferred Maintenance Month",
+                      value: formatMaintenanceMonth(
+                        request.preferredMaintenanceMonth
+                      ),
+                    },
+                    {
+                      label: "Description",
+                      value: request.description,
+                    },
+                    {
+                      label: "Date Submitted",
+                      value: formatSubmittedDate(request.requestedAt),
+                    },
+                    ...(request.scheduledMaintenanceDate
+                      ? [
+                          {
+                            label: "Scheduled Maintenance",
+                            value: formatDate(request.scheduledMaintenanceDate),
+                          },
+                        ]
+                      : []),
+                    ...(request.adminNote
+                      ? [{ label: "Admin Response", value: request.adminNote }]
+                      : []),
+                  ];
+
+                  return (
+                    <View key={request.id} style={styles.requestCard}>
+                      <View style={styles.requestTop}>
+                        <Text style={styles.requestType}>{request.requestType}</Text>
+                        <Text style={styles.requestStatus}>
+                          {request.status.replace("_", " ")}
+                        </Text>
+                      </View>
+                      <Text
+                        numberOfLines={expanded ? 1 : 2}
+                        style={styles.requestDescription}
+                      >
+                        {request.description}
                       </Text>
+                      {request.preferredMaintenanceMonth ? (
+                        <Text style={styles.requestDate}>
+                          Preferred maintenance month:{" "}
+                          {formatMaintenanceMonth(request.preferredMaintenanceMonth)}
+                        </Text>
+                      ) : null}
+                      <Text style={styles.requestDate}>
+                        {formatSubmittedDate(request.requestedAt)}
+                      </Text>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          expanded ? "Hide full request details" : "View full request details"
+                        }
+                        accessibilityState={{ expanded }}
+                        onPress={() =>
+                          setExpandedRequests((current) => ({
+                            ...current,
+                            [request.id]: !current[request.id],
+                          }))
+                        }
+                        style={styles.requestExpand}
+                      >
+                        <Text style={styles.requestExpandText}>
+                          {expanded ? "Hide details" : "View full details"}
+                        </Text>
+                        <Ionicons
+                          name={expanded ? "chevron-up" : "chevron-down"}
+                          size={18}
+                          color={colors.primary}
+                        />
+                      </Pressable>
+                      {expanded ? (
+                        <View style={styles.requestDetails}>
+                          {details.map((item) => (
+                            <View key={item.label} style={styles.requestDetailRow}>
+                              <Text style={styles.requestDetailLabel}>{item.label}</Text>
+                              <Text style={styles.requestDetailValue}>{item.value}</Text>
+                            </View>
+                          ))}
+                        </View>
+                      ) : null}
                     </View>
-                    <Text style={styles.requestDescription}>{request.description}</Text>
-                    <Text style={styles.requestDate}>
-                      {formatDate(request.requestedAt.slice(0, 10))}
-                    </Text>
-                    {request.scheduledMaintenanceDate ? (
-                      <Text style={styles.adminNote}>
-                        Scheduled maintenance:{" "}
-                        {formatDate(request.scheduledMaintenanceDate)}
-                      </Text>
-                    ) : null}
-                    {request.adminNote ? (
-                      <Text style={styles.adminNote}>
-                        Admin: {request.adminNote}
-                      </Text>
-                    ) : null}
-                  </View>
-                ))
+                  );
+                })
               ) : (
                 <Text style={styles.helper}>No maintenance requests yet.</Text>
               )}
             </View>
           </>
-        ) : (
-          <View style={styles.emptyCard}>
-            <Ionicons name="bus-outline" size={32} color={colors.textMuted} />
-            <Text style={styles.sectionTitle}>No vehicle assigned</Text>
-            <Text style={styles.helper}>
-              Ask an administrator to assign an active vehicle to your driver account.
-            </Text>
-          </View>
         )}
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -235,7 +540,11 @@ export default function DriverVehicleScreen() {
         onRequestClose={() => setModalOpen(false)}
       >
         <View style={styles.modalBackdrop}>
-          <View style={styles.modal}>
+          <ScrollView
+            style={styles.modalScroll}
+            contentContainerStyle={styles.modal}
+            keyboardShouldPersistTaps="handled"
+          >
             <Text style={styles.sectionTitle}>Request vehicle maintenance</Text>
             <Text style={styles.label}>Request type</Text>
             <View style={styles.typeList}>
@@ -259,6 +568,24 @@ export default function DriverVehicleScreen() {
                 </Pressable>
               ))}
             </View>
+            <AppSelect
+              label="Preferred maintenance month"
+              value={
+                preferredMonthOptions.find(
+                  (option) => option.value === preferredMaintenanceMonth
+                )?.label ?? ""
+              }
+              options={preferredMonthOptions.map((option) => option.label)}
+              onChange={(label) => {
+                const selectedOption = preferredMonthOptions.find(
+                  (option) => option.label === label
+                );
+                if (selectedOption) {
+                  setPreferredMaintenanceMonth(selectedOption.value);
+                }
+              }}
+              disabled={saving}
+            />
             <TextInput
               multiline
               maxLength={2000}
@@ -282,9 +609,10 @@ export default function DriverVehicleScreen() {
               variant="ghost"
               disabled={saving}
             />
-          </View>
+          </ScrollView>
         </View>
       </Modal>
+
     </View>
   );
 }
@@ -379,7 +707,40 @@ function createStyles(colors: ThemeColors) {
     },
     requestDescription: { color: colors.text, fontSize: fontSize.sm, lineHeight: 19 },
     requestDate: { color: colors.textMuted, fontSize: fontSize.xs },
-    adminNote: { color: colors.primary, fontSize: fontSize.sm },
+    requestExpand: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingTop: spacing.xs,
+    },
+    requestExpandText: {
+      color: colors.primary,
+      fontSize: fontSize.xs,
+      fontWeight: "700",
+    },
+    requestDetails: {
+      gap: spacing.sm,
+      paddingTop: spacing.sm,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    requestDetailRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: spacing.sm,
+    },
+    requestDetailLabel: {
+      flex: 1,
+      color: colors.textMuted,
+      fontSize: fontSize.xs,
+    },
+    requestDetailValue: {
+      flex: 1.2,
+      color: colors.text,
+      fontSize: fontSize.xs,
+      fontWeight: "600",
+      textAlign: "right",
+    },
     emptyCard: {
       alignItems: "center",
       gap: spacing.sm,
@@ -395,12 +756,16 @@ function createStyles(colors: ThemeColors) {
       justifyContent: "flex-end",
       backgroundColor: "#0008",
     },
+    modalScroll: {
+      maxHeight: "92%",
+      borderTopLeftRadius: radius.xl,
+      borderTopRightRadius: radius.xl,
+      backgroundColor: colors.surface,
+    },
     modal: {
       gap: spacing.md,
       padding: spacing.lg,
       paddingBottom: spacing.xl,
-      borderTopLeftRadius: radius.xl,
-      borderTopRightRadius: radius.xl,
       backgroundColor: colors.surface,
     },
     typeList: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs },
@@ -426,6 +791,105 @@ function createStyles(colors: ThemeColors) {
       color: colors.text,
       backgroundColor: colors.background,
       fontSize: fontSize.md,
+    },
+    successScreen: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    successContent: {
+      flexGrow: 1,
+      justifyContent: "center",
+      padding: spacing.md,
+    },
+    successCard: {
+      gap: spacing.md,
+      padding: spacing.md,
+      borderRadius: radius.lg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+    successHeader: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: spacing.sm,
+    },
+    successIcon: {
+      width: 48,
+      height: 48,
+      borderRadius: radius.full,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: colors.primaryLight,
+    },
+    successHeaderText: {
+      flex: 1,
+      gap: spacing.xs,
+    },
+    successTitle: {
+      color: colors.text,
+      fontSize: fontSize.lg,
+      fontWeight: "800",
+    },
+    detailsCard: {
+      gap: spacing.md,
+      padding: spacing.md,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.background,
+    },
+    detailsHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: spacing.sm,
+    },
+    detailsTitle: {
+      flex: 1,
+      color: colors.text,
+      fontSize: fontSize.md,
+      fontWeight: "800",
+    },
+    pendingBadge: {
+      overflow: "hidden",
+      borderRadius: radius.full,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: spacing.xs,
+      backgroundColor: colors.warning + "22",
+      color: colors.warning,
+      fontSize: fontSize.xs,
+      fontWeight: "700",
+      textTransform: "capitalize",
+    },
+    detailsRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: spacing.sm,
+    },
+    detailsLabel: {
+      flex: 1,
+      color: colors.textMuted,
+      fontSize: fontSize.xs,
+    },
+    detailsValue: {
+      flex: 1.2,
+      color: colors.text,
+      fontSize: fontSize.xs,
+      fontWeight: "600",
+      textAlign: "right",
+    },
+    submitAnother: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: spacing.xs,
+      padding: spacing.sm,
+    },
+    submitAnotherText: {
+      color: colors.primary,
+      fontSize: fontSize.sm,
+      fontWeight: "700",
     },
   });
 }

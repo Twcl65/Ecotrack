@@ -46,15 +46,28 @@ export default function UserDetailsModal({
   onUpdated,
 }: Props) {
   const [statusLoading, setStatusLoading] = useState(false);
+  const [statusError, setStatusError] = useState<string | null>(null);
 
   if (!open || !user) return null;
 
   async function handleStatusChange(status: UserStatus) {
     if (status === user!.status) return;
     setStatusLoading(true);
-    const result = await updateSystemUserStatus(user!.id, status);
-    setStatusLoading(false);
-    if (result.success && result.user) onUpdated(result.user);
+    setStatusError(null);
+    try {
+      const result = await updateSystemUserStatus(user!.id, status);
+      if (!result.success) {
+        setStatusError(result.error);
+      } else if (result.user) {
+        onUpdated(result.user);
+      }
+    } catch (error) {
+      setStatusError(
+        error instanceof Error ? error.message : "Could not update user status."
+      );
+    } finally {
+      setStatusLoading(false);
+    }
   }
 
   const permissions = ROLE_PERMISSIONS[user.role];
@@ -104,6 +117,14 @@ export default function UserDetailsModal({
             </div>
           </div>
 
+          {statusError ? (
+            <p
+              role="alert"
+              className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600"
+            >
+              {statusError}
+            </p>
+          ) : null}
           <ul className="mt-5 space-y-3 border-t border-gray-100 pt-4">
             <MetaRow
               icon={Fingerprint}

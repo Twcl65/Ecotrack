@@ -26,7 +26,6 @@ export default function LoginModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isForgotPassword, setIsForgotPassword] = useState(false);
-  const [resetSent, setResetSent] = useState(false);
 
   if (!isOpen) return null;
 
@@ -69,17 +68,11 @@ export default function LoginModal({
 
     setLoading(true);
     setError(null);
-    setResetSent(false);
 
     try {
       const email = await resolveLoginEmail(identifier);
-      const redirectTo = new URL(
-        "/auth/callback?next=/reset-password",
-        window.location.origin
-      ).toString();
       const { error: resetError } = await createClient().auth.resetPasswordForEmail(
-        email,
-        { redirectTo }
+        email
       );
 
       if (resetError) {
@@ -87,7 +80,12 @@ export default function LoginModal({
         return;
       }
 
-      setResetSent(true);
+      try {
+        window.sessionStorage.setItem("ecotrack-password-reset-email", email);
+      } catch {
+        // The reset form also allows the email to be entered manually.
+      }
+      router.push("/reset-password");
     } catch (resetError) {
       setError(
         resetError instanceof Error
@@ -209,7 +207,6 @@ export default function LoginModal({
                 onClick={() => {
                   setIsForgotPassword(true);
                   setError(null);
-                  setResetSent(false);
                 }}
                 className="text-sm font-medium text-eco-primary hover:underline"
               >
@@ -222,15 +219,6 @@ export default function LoginModal({
                 {error}
               </p>
             )}
-            {isForgotPassword && resetSent && (
-              <p
-                role="status"
-                className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700"
-              >
-                If an account matches those details, a password reset link will be sent to its email.
-              </p>
-            )}
-
             <button
               type="submit"
               disabled={loading}
@@ -241,7 +229,7 @@ export default function LoginModal({
                   ? "Sending..."
                   : "Logging in..."
                 : isForgotPassword
-                  ? "Send reset link"
+                  ? "Send verification code"
                   : "Login"}
             </button>
           </form>
@@ -251,7 +239,6 @@ export default function LoginModal({
             onClick={() => {
               if (isForgotPassword) {
                 setIsForgotPassword(false);
-                setResetSent(false);
                 setError(null);
               } else if (onBackToRoles) {
                 onBackToRoles();

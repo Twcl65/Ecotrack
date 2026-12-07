@@ -1,3 +1,12 @@
 {
-  "expo": {}
+  "expo": {
+    "extra": {
+      "eas": {
+        "projectId": "faf8e84b-e22e-42f8-a791-225ace16aa47"
+      }
+    },
+    "android": {
+      "package": "com.ltwl16.ecotrackapp"
+    }
+  }
 }

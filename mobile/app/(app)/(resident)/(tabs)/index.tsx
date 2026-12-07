@@ -121,12 +121,6 @@ export default function ResidentDashboard() {
             label="Announcement"
             onPress={() => router.push("/(app)/(resident)/announcements")}
           />
-          <QuickAction
-            icon="notifications-outline"
-            label="Notification"
-            accent
-            onPress={() => router.push("/(app)/(resident)/notifications")}
-          />
         </View>
       </ScrollView>
     </View>

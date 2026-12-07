@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
 import type { Vehicle, VehicleFormValues, VehicleStatus, VehicleType } from "@/types/vehicles";
 
 type Props = {
   vehicle: Vehicle | null;
-  driverOptions: string[];
   onClose: () => void;
-  onSave: (values: VehicleFormValues) => Promise<{ success: boolean; error?: string }>;
+  onSave: (
+    values: VehicleFormValues,
+    photo?: File
+  ) => Promise<{ success: boolean; error?: string }>;
 };
 
 const inputClass =
@@ -19,7 +22,7 @@ function initialValues(vehicle: Vehicle | null): VehicleFormValues {
     plateNumber: vehicle?.plateNumber ?? "",
     vehicleType: vehicle?.vehicleType ?? "Small Truck",
     model: vehicle?.model ?? "",
-    assignedDriver: vehicle?.assignedDriver ?? "",
+    photoPath: vehicle?.photoPath ?? "",
     startingOdometerKm: String(vehicle?.startingOdometerKm ?? 0),
     currentOdometerKm: String(vehicle?.currentOdometerKm ?? 0),
     lastMaintenanceDate: vehicle?.lastMaintenanceDate ?? "",
@@ -39,13 +42,27 @@ function initialValues(vehicle: Vehicle | null): VehicleFormValues {
 
 export default function VehicleFormModal({
   vehicle,
-  driverOptions,
   onClose,
   onSave,
 }: Props) {
   const [form, setForm] = useState(() => initialValues(vehicle));
+  const [photoSelection, setPhotoSelection] = useState<{
+    file: File;
+    previewUrl: string;
+  } | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const supabase = useMemo(() => createClient(), []);
+  const storedPhotoUrl = form.photoPath
+    ? supabase.storage.from("vehicle-photos").getPublicUrl(form.photoPath).data.publicUrl
+    : null;
+
+  useEffect(
+    () => () => {
+      if (photoSelection) URL.revokeObjectURL(photoSelection.previewUrl);
+    },
+    [photoSelection]
+  );
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -60,7 +77,7 @@ export default function VehicleFormModal({
     setSaving(true);
     setError("");
     try {
-      const result = await onSave(form);
+      const result = await onSave(form, photoSelection?.file);
       if (!result.success) setError(result.error ?? "Could not save vehicle.");
     } catch (saveError) {
       setError(
@@ -89,6 +106,53 @@ export default function VehicleFormModal({
         </div>
         <form onSubmit={submit} className="space-y-4 px-5 py-4">
           <div className="grid gap-3 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <span className="mb-1.5 block text-xs font-medium text-gray-700">
+                Vehicle photo
+              </span>
+              <div className="flex flex-wrap items-center gap-3">
+                <div
+                  role={photoSelection?.previewUrl || storedPhotoUrl ? "img" : undefined}
+                  aria-label={photoSelection?.previewUrl || storedPhotoUrl ? "Vehicle photo preview" : undefined}
+                  className="flex h-24 w-36 items-center justify-center rounded-lg border border-gray-200 bg-gray-50 bg-cover bg-center text-xs text-gray-400"
+                  style={{
+                    backgroundImage: photoSelection?.previewUrl || storedPhotoUrl
+                      ? `url("${photoSelection?.previewUrl || storedPhotoUrl}")`
+                      : undefined,
+                  }}
+                >
+                  {!photoSelection?.previewUrl && !storedPhotoUrl && "No photo"}
+                </div>
+                <label className="text-xs text-gray-600">
+                  <span className="mb-1 block">Upload a JPG, PNG, or WebP (max 5 MB)</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={saving}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0] ?? null;
+                      if (
+                        file &&
+                        (!["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
+                          file.size > 5 * 1024 * 1024)
+                      ) {
+                        setError("Choose a JPG, PNG, or WebP image that is 5 MB or smaller.");
+                        setPhotoSelection(null);
+                        event.target.value = "";
+                        return;
+                      }
+                      setError("");
+                      setPhotoSelection(
+                        file
+                          ? { file, previewUrl: URL.createObjectURL(file) }
+                          : null
+                      );
+                    }}
+                    className="block max-w-full text-xs file:mr-2 file:rounded-md file:border-0 file:bg-emerald-50 file:px-3 file:py-2 file:font-semibold file:text-emerald-800"
+                  />
+                </label>
+              </div>
+            </div>
             <Field label="Vehicle ID">
               <input
                 required
@@ -128,27 +192,6 @@ export default function VehicleFormModal({
                 placeholder="e.g. Isuzu NLR"
                 className={inputClass}
               />
-            </Field>
-            <Field label="Assigned driver">
-              <select
-                value={form.assignedDriver}
-                onChange={(event) =>
-                  setForm({ ...form, assignedDriver: event.target.value })
-                }
-                className={inputClass}
-              >
-                <option value="">Unassigned</option>
-                {driverOptions.map((driver) => (
-                  <option key={driver} value={driver}>
-                    {driver}
-                  </option>
-                ))}
-              </select>
-              {driverOptions.length === 0 && (
-                <span className="mt-1 block text-xs text-gray-500">
-                  No active drivers available.
-                </span>
-              )}
             </Field>
             <Field label="Vehicle status">
               <select

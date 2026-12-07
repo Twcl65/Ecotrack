@@ -89,6 +89,7 @@ export function scheduleToFormValues(schedule: Schedule): {
   timeStart: string;
   timeEnd: string;
   driver: string;
+  vehicleId: string;
   status: ScheduleStatus;
 } {
   return {
@@ -98,6 +99,7 @@ export function scheduleToFormValues(schedule: Schedule): {
     timeStart: schedule.timeStart ? toTimeInputValue(toDbTime(schedule.timeStart) ?? "") : "",
     timeEnd: schedule.timeEnd ? toTimeInputValue(toDbTime(schedule.timeEnd) ?? "") : "",
     driver: schedule.driver ?? "",
+    vehicleId: schedule.vehicleId ?? "",
     status: schedule.status,
   };
 }

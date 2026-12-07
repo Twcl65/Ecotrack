@@ -4,8 +4,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Archive,
-  Clock,
   Eye,
+  Gauge,
   Pencil,
   Plus,
   Route as RouteIcon,
@@ -21,7 +21,6 @@ import type { VehicleDisplayOption } from "@/types/vehicles";
 import {
   ROUTE_STATUS_OPTIONS,
   formatDistance,
-  formatEstimatedTime,
   routeCodeColor,
 } from "@/types/routes";
 
@@ -202,7 +201,7 @@ export default function RouteTable({
                 <th className="px-4 py-3">Route</th>
                 <th className="px-4 py-3">Barangay</th>
                 <th className="px-4 py-3">Distance</th>
-                <th className="px-4 py-3">Est. Time</th>
+                <th className="px-4 py-3">Odometer</th>
                 <th className="px-4 py-3">Driver</th>
                 <th className="px-4 py-3">Vehicle</th>
                 <th className="px-4 py-3">Status</th>
@@ -247,10 +246,16 @@ export default function RouteTable({
                         </span>
                       </td>
                       <td className="px-4 py-3">
-                        <span className="inline-flex items-center gap-1.5 text-gray-700">
-                          <Clock className="h-3.5 w-3.5 text-gray-400" />
-                          {formatEstimatedTime(route.estimatedMinutes)}
-                        </span>
+                        {vehicle ? (
+                          <span className="inline-flex items-center gap-1.5 text-gray-700">
+                            <Gauge className="h-3.5 w-3.5 text-gray-400" />
+                            {vehicle.currentOdometerKm.toLocaleString()} km
+                          </span>
+                        ) : (
+                          <span className="text-gray-500">
+                            {route.vehicleId ? "Vehicle details unavailable" : "Not assigned"}
+                          </span>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">

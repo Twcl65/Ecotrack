@@ -126,11 +126,15 @@ async function syncAuthUser(
 }
 
 async function setAuthBan(authUserId: string, inactive: boolean): Promise<string | null> {
-  if (!hasAdminClient()) return null;
+  if (!hasAdminClient()) {
+    return "SUPABASE_SERVICE_ROLE_KEY is required to change account access.";
+  }
 
   const admin = createAdminClient();
-  const { data: authUser } = await admin.auth.admin.getUserById(authUserId);
-  if (!authUser.user) return null;
+  const { data: authUser, error: lookupError } =
+    await admin.auth.admin.getUserById(authUserId);
+  if (lookupError) return lookupError.message;
+  if (!authUser.user) return "The associated Supabase Auth account was not found.";
 
   const { error } = await admin.auth.admin.updateUserById(authUserId, {
     ban_duration: inactive ? "876000h" : "none",
@@ -342,7 +346,22 @@ export async function updateSystemUserStatus(
   id: string,
   status: UserStatus
 ): Promise<ActionResult> {
+  if (!hasAdminClient()) {
+    return {
+      success: false,
+      error: "SUPABASE_SERVICE_ROLE_KEY is required to change account access.",
+    };
+  }
+
   const supabase = await createClient();
+  const { data: currentUser, error: lookupError } = await supabase
+    .from("system_users")
+    .select("status")
+    .eq("id", id)
+    .maybeSingle();
+  if (lookupError) return { success: false, error: lookupError.message };
+  if (!currentUser) return { success: false, error: "User was not found." };
+
   const { data, error } = await supabase
     .from("system_users")
     .update({ status, updated_at: new Date().toISOString() })
@@ -353,7 +372,22 @@ export async function updateSystemUserStatus(
   if (error) return { success: false, error: error.message };
 
   const banErr = await setAuthBan(id, status === "inactive");
-  if (banErr) return { success: false, error: banErr };
+  if (banErr) {
+    const { error: rollbackError } = await supabase
+      .from("system_users")
+      .update({
+        status: currentUser.status,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", id);
+    if (rollbackError) {
+      return {
+        success: false,
+        error: `${banErr} The user status could not be restored: ${rollbackError.message}`,
+      };
+    }
+    return { success: false, error: banErr };
+  }
 
   revalidatePath("/dashboard/users");
   return { success: true, user: mapSystemUserRow(data) };
@@ -364,6 +398,13 @@ export async function deactivateSystemUser(id: string): Promise<ActionResult> {
 }
 
 export async function archiveSystemUser(id: string): Promise<ActionResult> {
+  if (!hasAdminClient()) {
+    return {
+      success: false,
+      error: "SUPABASE_SERVICE_ROLE_KEY is required to change account access.",
+    };
+  }
+
   const supabase = await createClient();
   const { error } = await supabase
     .from("system_users")

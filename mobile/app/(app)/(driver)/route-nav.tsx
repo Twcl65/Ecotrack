@@ -29,7 +29,6 @@ import {
   getRouteDirection,
   getNextStopIndex,
   getStopProgress,
-  isStopNearLocationPath,
   isStopCollected,
   markStopCollected,
   resetRouteStops,
@@ -74,7 +73,6 @@ export default function RouteNavScreen() {
   const [routeLoadError, setRouteLoadError] = useState<string | null>(null);
   const [gpsRetryToken, setGpsRetryToken] = useState(0);
   const routeRef = useRef<DriverRoute | null>(null);
-  const previousGpsPosition = useRef<Location.LocationObjectCoords | null>(null);
   const processingStop = useRef(false);
 
   const load = useCallback(async () => {
@@ -98,14 +96,24 @@ export default function RouteNavScreen() {
         return;
       }
 
-      const data = await fetchRouteForSchedule(active, driverName);
+      const loadedRoute = await fetchRouteForSchedule(active, driverName);
+      const data =
+        loadedRoute && active.status === "completed"
+          ? {
+              ...loadedRoute,
+              stops: loadedRoute.stops.map((stop) => ({
+                ...stop,
+                status: "completed",
+              })),
+            }
+          : loadedRoute;
       setRoute(data);
       routeRef.current = data;
 
       if (data) {
         const progress = getStopProgress(data.stops);
         const done = progress.total > 0 && progress.collected === progress.total;
-        setFinished(done || active.status === "completed" || historyMode);
+        setFinished(active.status === "completed" || historyMode);
         setStarted(
           !historyMode &&
             (active.status === "ongoing" || (progress.collected > 0 && !done))
@@ -140,73 +148,6 @@ export default function RouteNavScreen() {
     const driverId = profile.id;
     let active = true;
     let subscription: Location.LocationSubscription | null = null;
-    previousGpsPosition.current = null;
-
-    async function markPassedStops(
-      position: Location.LocationObjectCoords
-    ): Promise<void> {
-      if (processingStop.current) return;
-      const previous = previousGpsPosition.current;
-      previousGpsPosition.current = position;
-      const loadedRoute = routeRef.current;
-      if (!loadedRoute || !previous) return;
-      let currentRoute: DriverRoute = loadedRoute;
-
-      processingStop.current = true;
-      try {
-        while (active) {
-          const nextStopIndex = getNextStopIndex(currentRoute.stops);
-          const nextStop: RouteStopItem | undefined =
-            currentRoute.stops[nextStopIndex];
-          if (
-            !nextStop ||
-            !isStopNearLocationPath(nextStop, previous, position)
-          ) {
-            return;
-          }
-
-          const stopError = await markStopCollected(nextStop.id);
-          if (stopError) throw new Error(`Could not mark ${nextStop.name} collected: ${stopError}`);
-
-          currentRoute = {
-            ...currentRoute,
-            stops: currentRoute.stops.map((stop): RouteStopItem =>
-              stop.id === nextStop.id ? { ...stop, status: "completed" } : stop
-            ),
-          };
-          routeRef.current = currentRoute;
-          setRoute(currentRoute);
-          setGpsStatus(`Passed ${nextStop.name}. Stop marked collected.`);
-
-          if (getNextStopIndex(currentRoute.stops) !== -1) continue;
-
-          const completionError = await completeSchedule(scheduleId);
-          if (completionError) {
-            throw new Error(`All stops were reached, but the collection could not be completed: ${completionError}`);
-          }
-
-          setFinished(true);
-          const trackingError = await stopDriverLocationTracking(scheduleId);
-          if (trackingError) {
-            throw new Error(`Collection completed, but GPS tracking could not be stopped: ${trackingError}`);
-          }
-
-          const resetError = await resetRouteStops(currentRoute.id);
-          if (resetError) {
-            throw new Error(`Collection completed, but route stops could not be reset: ${resetError}`);
-          }
-
-          await load();
-          return;
-        }
-      } catch (stopError) {
-        if (active) {
-          setError(stopError instanceof Error ? stopError.message : "Could not update collection progress.");
-        }
-      } finally {
-        processingStop.current = false;
-      }
-    }
 
     async function beginGpsTracking() {
       try {
@@ -300,7 +241,6 @@ export default function RouteNavScreen() {
                     : "Live GPS tracking is on."
                 );
               }
-              await markPassedStops(position.coords);
             } catch (publishError) {
               if (active) {
                 setGpsStatus(
@@ -397,6 +337,102 @@ export default function RouteNavScreen() {
         startError instanceof Error ? startError.message : "Could not start collection."
       );
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function completeStartedCollection() {
+    if (!schedule || !route) return;
+
+    const completionError = await completeSchedule(schedule.id);
+    if (completionError) {
+      throw new Error(`All stops are collected, but the route could not be completed: ${completionError}`);
+    }
+
+    setFinished(true);
+    setSchedule({ ...schedule, status: "completed" });
+
+    const trackingError = await stopDriverLocationTracking(schedule.id);
+    const resetError = await resetRouteStops(route.id);
+    await load();
+
+    if (trackingError || resetError) {
+      setError(
+        [
+          trackingError
+            ? `Collection completed, but GPS tracking could not be stopped: ${trackingError}`
+            : null,
+          resetError
+            ? `Collection completed, but route stops could not be reset: ${resetError}`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" ")
+      );
+    }
+  }
+
+  async function handleMarkStopCollected(stop: RouteStopItem) {
+    if (!schedule || !route || !started || processingStop.current) return;
+
+    const currentRoute = routeRef.current;
+    const nextStopIndex = currentRoute
+      ? getNextStopIndex(currentRoute.stops)
+      : -1;
+    if (!currentRoute || currentRoute.stops[nextStopIndex]?.id !== stop.id) return;
+
+    processingStop.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      const stopError = await markStopCollected(stop.id);
+      if (stopError) {
+        throw new Error(`Could not mark ${stop.name} collected: ${stopError}`);
+      }
+
+      const updatedRoute: DriverRoute = {
+        ...currentRoute,
+        stops: currentRoute.stops.map((currentStop): RouteStopItem =>
+          currentStop.id === stop.id
+            ? { ...currentStop, status: "completed" }
+            : currentStop
+        ),
+      };
+      routeRef.current = updatedRoute;
+      setRoute(updatedRoute);
+      setGpsStatus(`Marked ${stop.name} collected.`);
+
+      if (getNextStopIndex(updatedRoute.stops) === -1) {
+        await completeStartedCollection();
+      }
+    } catch (stopError) {
+      setError(
+        stopError instanceof Error
+          ? stopError.message
+          : "Could not update collection progress."
+      );
+    } finally {
+      processingStop.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function handleCompleteStartedCollection() {
+    if (!allCollected || busy || processingStop.current) return;
+
+    processingStop.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      await completeStartedCollection();
+    } catch (completionError) {
+      setError(
+        completionError instanceof Error
+          ? completionError.message
+          : "Could not complete the collection."
+      );
+    } finally {
+      processingStop.current = false;
       setBusy(false);
     }
   }
@@ -544,18 +580,47 @@ export default function RouteNavScreen() {
                         {collected ? (
                           <Text style={styles.collectedLabel}>Collected</Text>
                         ) : isNext && started ? (
-                          <Text style={styles.waitHint}>
-                            This stop will be marked collected automatically when the vehicle passes it.
-                          </Text>
+                          <Pressable
+                            style={[styles.actionBtn, busy && styles.btnDisabled]}
+                            onPress={() => void handleMarkStopCollected(stop)}
+                            disabled={busy}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Mark ${stop.name} collected`}
+                          >
+                            {busy ? (
+                              <ActivityIndicator color={colors.white} />
+                            ) : (
+                              <Text style={styles.actionBtnText}>Mark Collected</Text>
+                            )}
+                          </Pressable>
                         ) : isNext && !started ? (
                           <Text style={styles.waitHint}>Tap Start Collection above</Text>
+                        ) : started ? (
+                          <Text style={styles.waitHint}>
+                            Mark the previous stop collected first.
+                          </Text>
                         ) : null}
                       </View>
                     </View>
                   );
                 })}
 
-                {finished || allCollected ? (
+                {allCollected && !finished ? (
+                  <Pressable
+                    style={[styles.primaryBtn, busy && styles.btnDisabled]}
+                    onPress={() => void handleCompleteStartedCollection()}
+                    disabled={busy}
+                    accessibilityRole="button"
+                  >
+                    {busy ? (
+                      <ActivityIndicator color={colors.white} />
+                    ) : (
+                      <Text style={styles.primaryBtnText}>Complete Collection</Text>
+                    )}
+                  </Pressable>
+                ) : null}
+
+                {finished ? (
                   <View style={styles.doneBanner}>
                     <Ionicons name="checkmark-circle" size={28} color={colors.primary} />
                     <Text style={styles.doneTitle}>Collection Completed</Text>

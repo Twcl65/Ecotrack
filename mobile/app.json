@@ -19,8 +19,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "googleServicesFile": "./google-services.json",
-      "package": "com.ecotrack.mobile",
-      "versionCode": 1
+      "package": "com.ecotrack.mobile"
     },
     "web": {
       "bundler": "metro",

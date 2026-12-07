@@ -7,6 +7,7 @@ export type Vehicle = {
   plateNumber: string;
   vehicleType: VehicleType;
   model: string;
+  photoPath: string | null;
   assignedDriver: string | null;
   startingOdometerKm: number;
   currentOdometerKm: number;
@@ -31,6 +32,7 @@ export type VehicleDisplayOption = {
   vehicleCode: string;
   model: string;
   plateNumber: string;
+  currentOdometerKm: number;
 };
 
 export type VehicleMaintenanceRequestStatus =
@@ -48,6 +50,7 @@ export type VehicleMaintenanceRequest = {
   driverName: string;
   requestType: string;
   description: string;
+  preferredMaintenanceMonth: string | null;
   status: VehicleMaintenanceRequestStatus;
   adminNote: string | null;
   scheduledMaintenanceDate: string | null;
@@ -55,12 +58,43 @@ export type VehicleMaintenanceRequest = {
   updatedAt: string;
 };
 
+export type VehicleMaintenanceRecordStatus =
+  | "scheduled"
+  | "in_progress"
+  | "completed"
+  | "cancelled";
+
+export type VehicleMaintenanceRecord = {
+  id: string;
+  vehicleId: string;
+  vehicleCode: string;
+  plateNumber: string;
+  serviceType: string;
+  scheduledDate: string;
+  targetOdometerKm: number | null;
+  status: VehicleMaintenanceRecordStatus;
+  notes: string | null;
+  completedAt: string | null;
+  completedOdometerKm: number | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type VehicleMaintenanceRecordValues = {
+  vehicleId: string;
+  serviceType: string;
+  scheduledDate: string;
+  targetOdometerKm: string;
+  status: VehicleMaintenanceRecordStatus;
+  notes: string;
+};
+
 export type VehicleFormValues = {
   vehicleCode: string;
   plateNumber: string;
   vehicleType: VehicleType;
   model: string;
-  assignedDriver: string;
+  photoPath: string;
   startingOdometerKm: string;
   currentOdometerKm: string;
   lastMaintenanceDate: string;

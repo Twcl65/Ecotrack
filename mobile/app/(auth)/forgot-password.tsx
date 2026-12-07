@@ -1,4 +1,3 @@
-import * as Linking from "expo-linking";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import {
@@ -21,7 +20,6 @@ export default function ForgotPasswordScreen() {
   const insets = useSafeAreaInsets();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
-  const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleSendReset() {
@@ -37,23 +35,30 @@ export default function ForgotPasswordScreen() {
 
     setLoading(true);
     setError(null);
-    setSent(false);
     try {
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(
-        accountEmail,
-        { redirectTo: Linking.createURL("reset-password") }
+        accountEmail
       );
       if (resetError) {
+        console.error("[password-recovery] Supabase rejected the email request:", {
+          message: resetError.message,
+          status: resetError.status,
+          code: resetError.code,
+        });
         setError(resetError.message);
       } else {
-        setSent(true);
+        router.replace({
+          pathname: "/(auth)/reset-password",
+          params: { email: accountEmail },
+        });
       }
     } catch (requestError) {
-      setError(
+      const message =
         requestError instanceof Error
           ? requestError.message
-          : "Could not send a password reset email. Please try again."
-      );
+          : "Could not send a password reset email. Please try again.";
+      console.error("[password-recovery] Unexpected email request failure:", message);
+      setError(message);
     } finally {
       setLoading(false);
     }
@@ -76,36 +81,29 @@ export default function ForgotPasswordScreen() {
       >
         <View style={styles.card}>
           <Logo size="sm" />
-          <Text style={styles.title}>
-            {sent ? "Check your email" : "Forgot your password?"}
-          </Text>
+          <Text style={styles.title}>Forgot your password?</Text>
           <Text style={styles.subtitle}>
-            {sent
-              ? "If an account matches that email, a password reset link will be sent."
-              : "Enter the email address linked to your resident or driver account."}
+            Enter the email address linked to your resident or driver account.
+            We’ll send you a one-time code.
           </Text>
 
-          {!sent && (
-            <View style={styles.form}>
-              <AppInput
-                label="Account email"
-                icon="mail-outline"
-                placeholder="you@email.com"
-                autoCapitalize="none"
-                keyboardType="email-address"
-                value={email}
-                onChangeText={setEmail}
-              />
-              {error ? <Text style={styles.error}>{error}</Text> : null}
-              <AppButton
-                label="Send reset link"
-                onPress={handleSendReset}
-                loading={loading}
-              />
-            </View>
-          )}
-
-          {sent && error ? <Text style={styles.error}>{error}</Text> : null}
+          <View style={styles.form}>
+            <AppInput
+              label="Account email"
+              icon="mail-outline"
+              placeholder="you@email.com"
+              autoCapitalize="none"
+              keyboardType="email-address"
+              value={email}
+              onChangeText={setEmail}
+            />
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+            <AppButton
+              label="Send verification code"
+              onPress={handleSendReset}
+              loading={loading}
+            />
+          </View>
           <Text style={styles.footer}>
             Remembered your password?{" "}
             <Text

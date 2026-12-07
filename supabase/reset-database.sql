@@ -1,91 +1,143 @@
--- ECOTRACK: Reset application data (keeps schema + landing feature cards)
--- Clears operational/demo data in public tables.
+-- DESTRUCTIVE: clears every non-extension table in public and restarts its
+-- identity sequences. Database schema, Supabase Auth, and Storage are not reset.
 --
--- IMPORTANT: Auth users are NOT removed by this SQL alone.
--- Run the full reset (including auth) with:
---   node scripts/reset-database.mjs
+-- Before running this script in Supabase SQL Editor:
+--   1. Keep admin@ecotrack.com in Authentication > Users and confirm its email.
+--      Do not delete Auth users yet; public tables may still reference them.
+--   2. Run this script to clear public data and recreate the admin's public rows.
+--   3. Empty uploaded files from each bucket in Storage.
+--   4. Delete non-admin Auth users in the dashboard.
 --
--- Admin kept in script:
---   admin@ecotrack.com / admineco
+-- If Auth deletion still fails after these steps, investigate remaining
+-- references outside public or Storage ownership before retrying.
+-- Deleting storage.objects rows with SQL does not safely remove the underlying
+-- files.
+--
+-- This script requires admin@ecotrack.com to exist and be confirmed. It does
+-- not delete or create Auth users or modify passwords. Run only against the
+-- intended project after taking a backup.
 
 BEGIN;
 
--- Child tables first
-DELETE FROM route_stops;
-DELETE FROM collections;
-DELETE FROM collection_schedules;
-DELETE FROM complaints;
-DELETE FROM announcements;
-DELETE FROM generated_reports;
-DELETE FROM routes;
-DELETE FROM barangays;
+DO $reset$
+DECLARE
+  v_admin_id UUID;
+  v_email_confirmed_at TIMESTAMPTZ;
+  v_public_tables TEXT;
+  v_user_code TEXT;
+BEGIN
+  IF to_regclass('public.profiles') IS NULL THEN
+    RAISE EXCEPTION 'public.profiles is missing; run supabase/schema.sql first.';
+  END IF;
 
--- Optional legacy dashboard tables (only if you ran full schema.sql)
--- DELETE FROM collection_trends;
--- DELETE FROM weekly_schedules;
--- DELETE FROM collection_status_summary;
+  IF to_regclass('public.system_users') IS NULL THEN
+    RAISE EXCEPTION 'public.system_users is missing; run supabase/users.sql first.';
+  END IF;
 
--- Users (directory only — auth.users cleaned via Node script)
-DELETE FROM system_users WHERE lower(email) <> 'admin@ecotrack.com';
+  SELECT id, email_confirmed_at
+  INTO v_admin_id, v_email_confirmed_at
+  FROM auth.users
+  WHERE lower(email) = 'admin@ecotrack.com';
 
--- Singleton / summary tables
-UPDATE site_metrics
-SET total_routes = 0,
-    active_collections = 0,
-    total_distance_km = 0,
-    updated_at = NOW()
-WHERE id = 1;
+  IF v_admin_id IS NULL THEN
+    RAISE EXCEPTION
+      'admin@ecotrack.com was not found. Create it in Authentication > Users, then rerun.';
+  END IF;
 
-INSERT INTO site_metrics (id, total_routes, active_collections, total_distance_km)
-VALUES (1, 0, 0, 0)
-ON CONFLICT (id) DO UPDATE SET
-  total_routes = 0,
-  active_collections = 0,
-  total_distance_km = 0,
-  updated_at = NOW();
+  IF v_email_confirmed_at IS NULL THEN
+    RAISE EXCEPTION
+      'admin@ecotrack.com is not confirmed. Confirm it in Authentication > Users, then rerun.';
+  END IF;
 
-UPDATE dashboard_kpis
-SET todays_collection = 0,
-    total_barangay = 0,
-    total_complaint = 0,
-    waste_collected_kg = 0,
-    updated_at = NOW()
-WHERE id = 1;
+  SELECT string_agg(
+    format('%I.%I', namespace.nspname, relation.relname),
+    ', '
+    ORDER BY relation.relname
+  )
+  INTO v_public_tables
+  FROM pg_class AS relation
+  JOIN pg_namespace AS namespace
+    ON namespace.oid = relation.relnamespace
+  WHERE namespace.nspname = 'public'
+    AND (
+      relation.relkind = 'p'
+      OR (relation.relkind = 'r' AND NOT relation.relispartition)
+    )
+    AND NOT EXISTS (
+      SELECT 1
+      FROM pg_depend AS dependency
+      WHERE dependency.classid = 'pg_class'::regclass
+        AND dependency.objid = relation.oid
+        AND dependency.refclassid = 'pg_extension'::regclass
+        AND dependency.deptype = 'e'
+    );
 
-INSERT INTO dashboard_kpis (id, todays_collection, total_barangay, total_complaint, waste_collected_kg)
-VALUES (1, 0, 0, 0, 0)
-ON CONFLICT (id) DO UPDATE SET
-  todays_collection = 0,
-  total_barangay = 0,
-  total_complaint = 0,
-  waste_collected_kg = 0,
-  updated_at = NOW();
+  IF v_public_tables IS NULL THEN
+    RAISE EXCEPTION 'No eligible public tables were found; nothing was reset.';
+  END IF;
 
-UPDATE app_settings
-SET system_name = 'ECOTRACK',
-    system_tagline = 'Cleaner Jasaan, Greener Tomorrow',
-    timezone = 'Asia/Manila',
-    date_format = 'MM/DD/YYYY',
-    time_format = '24h',
-    language = 'English',
-    items_per_page = 10,
-    maintenance_mode = false,
-    session_timeout_minutes = 30,
-    enable_audit_log = true,
-    email_notifications = true,
-    push_notifications = true,
-    complaint_alerts = true,
-    schedule_reminders = true,
-    auto_backup_enabled = true,
-    backup_frequency = 'daily',
-    backup_retention_days = 30,
-    require_strong_password = true,
-    two_factor_enabled = false,
-    login_attempt_limit = 5,
-    updated_at = NOW()
-WHERE id = 1;
+  EXECUTE format(
+    'TRUNCATE TABLE %s RESTART IDENTITY',
+    v_public_tables
+  );
 
-INSERT INTO app_settings (id) VALUES (1)
-ON CONFLICT (id) DO NOTHING;
+  v_user_code := format(
+    'USR-%s-%s',
+    EXTRACT(YEAR FROM NOW())::INTEGER,
+    upper(replace(v_admin_id::TEXT, '-', ''))
+  );
+
+  INSERT INTO public.system_users (
+    id,
+    user_code,
+    first_name,
+    middle_name,
+    last_name,
+    email,
+    phone,
+    role,
+    username,
+    status,
+    email_verified_at,
+    archived_at
+  )
+  VALUES (
+    v_admin_id,
+    v_user_code,
+    'EcoTrack',
+    NULL,
+    'Admin',
+    'admin@ecotrack.com',
+    '',
+    'admin',
+    'admin',
+    'active',
+    v_email_confirmed_at,
+    NULL
+  );
+
+  INSERT INTO public.profiles (
+    id,
+    username,
+    full_name,
+    role,
+    email,
+    phone,
+    avatar_url
+  )
+  VALUES (
+    v_admin_id,
+    'admin',
+    'EcoTrack Admin',
+    'administrator',
+    'admin@ecotrack.com',
+    '',
+    NULL
+  );
+
+  RAISE NOTICE
+    'Public application tables were reset; admin@ecotrack.com was retained. Delete non-admin Auth users in the dashboard now.';
+END;
+$reset$;
 
 COMMIT;

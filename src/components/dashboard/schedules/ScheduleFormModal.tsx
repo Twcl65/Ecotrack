@@ -16,6 +16,7 @@ import {
   type ScheduleRouteOption,
   type ScheduleStatus,
 } from "@/types/schedules";
+import type { VehicleOption } from "@/types/vehicles";
 
 type Props = {
   mode: "add" | "edit";
@@ -34,6 +35,7 @@ const emptyForm: ScheduleFormValues = {
   timeStart: "04:00",
   timeEnd: "08:00",
   driver: "",
+  vehicleId: "",
   status: "pending",
 };
 
@@ -72,6 +74,7 @@ export default function ScheduleFormModal({
   const [drivers, setDrivers] = useState<string[]>(driverOptions);
   const [barangays, setBarangays] = useState<string[]>(barangayOptions);
   const [routes, setRoutes] = useState<ScheduleRouteOption[]>([]);
+  const [vehicles, setVehicles] = useState<VehicleOption[]>([]);
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -80,11 +83,17 @@ export default function ScheduleFormModal({
     if (!open) return;
     let active = true;
     fetchScheduleFormOptions()
-      .then(({ driverOptions: freshDrivers, barangayOptions: freshBarangays, routeOptions }) => {
+      .then(({
+        driverOptions: freshDrivers,
+        barangayOptions: freshBarangays,
+        routeOptions,
+        vehicleOptions,
+      }) => {
         if (!active) return;
         setDrivers(freshDrivers);
         setBarangays(freshBarangays);
         setRoutes(routeOptions);
+        setVehicles(vehicleOptions);
       })
       .catch(() => {
         if (active) setError("Unable to load schedule options. Please try again.");
@@ -105,6 +114,13 @@ export default function ScheduleFormModal({
   }
 
   const barangayChoices = barangays;
+  const selectedVehicle = vehicles.find(
+    (vehicle) => vehicle.id === form.vehicleId
+  );
+  const hasSavedUnavailableVehicle =
+    Boolean(form.vehicleId) && !vehicles.some((vehicle) => vehicle.id === form.vehicleId);
+  const isCollectionSchedule =
+    !form.barangay.includes("Maintenance") && form.status !== "no_collection";
 
   const routeChoices = [...routes];
   if (form.routeId && !routeChoices.some((r) => r.id === form.routeId) && schedule?.routeLabel) {
@@ -316,6 +332,51 @@ export default function ScheduleFormModal({
                 </select>
                 <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
               </div>
+            </Field>
+
+            <Field label="Vehicle">
+              <div className="relative">
+                <select
+                  value={form.vehicleId}
+                  disabled={optionsLoading || !form.driver || !isCollectionSchedule}
+                  onChange={(e) => setField("vehicleId", e.target.value)}
+                  className={selectClass}
+                >
+                  <option value="">
+                    {optionsLoading
+                      ? "Loading vehicles..."
+                      : !form.driver
+                        ? "Select a driver first"
+                        : "No vehicle selected"}
+                  </option>
+                  {hasSavedUnavailableVehicle && (
+                    <option value={form.vehicleId}>
+                      Previously selected vehicle (unavailable)
+                    </option>
+                  )}
+                  {vehicles.map((vehicle) => (
+                    <option key={vehicle.id} value={vehicle.id}>
+                      {vehicle.vehicleCode} — {vehicle.model}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+              </div>
+              {selectedVehicle && (
+                <p className="mt-1 text-xs text-gray-500">
+                  Vehicle ID: {selectedVehicle.vehicleCode} · Model: {selectedVehicle.model}
+                </p>
+              )}
+              {!optionsLoading && form.driver && vehicles.length === 0 && (
+                <p className="mt-1 text-xs text-amber-600">
+                  No active vehicles are available. Add or activate a vehicle in Manage Vehicles first.
+                </p>
+              )}
+              {!optionsLoading && hasSavedUnavailableVehicle && (
+                <p className="mt-1 text-xs text-amber-600">
+                  This saved vehicle is no longer active. Select an active vehicle or clear the selection.
+                </p>
+              )}
             </Field>
 
             <Field label="Status">
