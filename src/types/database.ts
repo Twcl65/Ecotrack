@@ -6,6 +6,12 @@ export type SiteMetrics = {
   updated_at: string;
 };
 
+export type LandingMetrics = {
+  total_routes: number;
+  active_collections: number;
+  total_distance_km: number;
+};
+
 export type FeatureCard = {
   id: string;
   title: string;
@@ -703,18 +709,15 @@ export type Database = {
       };
     };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+      get_landing_metrics: {
+        Args: Record<string, never>;
+        Returns: LandingMetrics[];
+      };
+    };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
   };
-};
-
-export const DEFAULT_METRICS: SiteMetrics = {
-  id: 1,
-  total_routes: 6,
-  active_collections: 5,
-  total_distance_km: 152.4,
-  updated_at: new Date().toISOString(),
 };
 
 export const DEFAULT_FEATURES: FeatureCard[] = [

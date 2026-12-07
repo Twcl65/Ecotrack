@@ -2,36 +2,35 @@ import HomePage from "@/components/HomePage";
 import { createClient } from "@/lib/supabase/server";
 import {
   DEFAULT_FEATURES,
-  DEFAULT_METRICS,
   type FeatureCard,
-  type SiteMetrics,
+  type LandingMetrics,
 } from "@/types/database";
 
 async function getSiteData(): Promise<{
-  metrics: SiteMetrics;
+  metrics: LandingMetrics | null;
   features: FeatureCard[];
 }> {
-  try {
-    const supabase = await createClient();
+  const supabase = await createClient();
 
-    const [metricsResult, featuresResult] = await Promise.all([
-      supabase.from("site_metrics").select("*").single(),
-      supabase.from("feature_cards").select("*").order("sort_order"),
-    ]);
+  const [metricsResult, featuresResult] = await Promise.all([
+    supabase.rpc("get_landing_metrics"),
+    supabase.from("feature_cards").select("*").order("sort_order"),
+  ]);
 
-    return {
-      metrics: metricsResult.data ?? DEFAULT_METRICS,
-      features:
-        featuresResult.data && featuresResult.data.length > 0
-          ? featuresResult.data
-          : DEFAULT_FEATURES,
-    };
-  } catch {
-    return {
-      metrics: DEFAULT_METRICS,
-      features: DEFAULT_FEATURES,
-    };
+  if (metricsResult.error) {
+    console.error("Could not load live landing metrics:", metricsResult.error);
   }
+  if (featuresResult.error) {
+    console.error("Could not load landing feature cards:", featuresResult.error);
+  }
+
+  return {
+    metrics: metricsResult.data?.[0] ?? null,
+    features:
+      featuresResult.data && featuresResult.data.length > 0
+        ? featuresResult.data
+        : DEFAULT_FEATURES,
+  };
 }
 
 export default async function Home() {

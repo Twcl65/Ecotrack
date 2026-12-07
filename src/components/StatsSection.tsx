@@ -1,15 +1,15 @@
 import { MapPin, Timer, Truck } from "lucide-react";
-import type { SiteMetrics } from "@/types/database";
+import type { LandingMetrics } from "@/types/database";
 
 type StatsSectionProps = {
-  metrics: SiteMetrics;
+  metrics: LandingMetrics | null;
 };
 
-const statItems = (metrics: SiteMetrics) => [
+const statItems = (metrics: LandingMetrics | null) => [
   {
     icon: MapPin,
     label: "Total Routes",
-    value: metrics.total_routes.toString(),
+    value: metrics?.total_routes.toString() ?? "—",
     subtext: "All Routes",
     color: "text-blue-500",
     bg: "bg-blue-50",
@@ -17,7 +17,7 @@ const statItems = (metrics: SiteMetrics) => [
   {
     icon: Truck,
     label: "Active Collections",
-    value: metrics.active_collections.toString(),
+    value: metrics?.active_collections.toString() ?? "—",
     subtext: "Right Now",
     color: "text-eco-primary",
     bg: "bg-eco-light",
@@ -25,7 +25,7 @@ const statItems = (metrics: SiteMetrics) => [
   {
     icon: Timer,
     label: "Total Distance",
-    value: metrics.total_distance_km.toFixed(1),
+    value: metrics?.total_distance_km.toFixed(1) ?? "—",
     subtext: "All Routes (km)",
     color: "text-orange-500",
     bg: "bg-orange-50",
@@ -35,6 +35,11 @@ const statItems = (metrics: SiteMetrics) => [
 export default function StatsSection({ metrics }: StatsSectionProps) {
   return (
     <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      {!metrics && (
+        <p className="mb-4 text-center text-sm text-amber-700" role="status">
+          Live statistics are temporarily unavailable.
+        </p>
+      )}
       <div className="grid gap-4 sm:grid-cols-3">
         {statItems(metrics).map(
           ({ icon: Icon, label, value, subtext, color, bg }) => (

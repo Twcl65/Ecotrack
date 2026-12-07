@@ -6,10 +6,10 @@ import HeroSection from "./HeroSection";
 import StatsSection from "./StatsSection";
 import FeatureCards from "./FeatureCards";
 import LoginModal from "./LoginModal";
-import type { FeatureCard, SiteMetrics } from "@/types/database";
+import type { FeatureCard, LandingMetrics } from "@/types/database";
 
 type HomePageProps = {
-  metrics: SiteMetrics;
+  metrics: LandingMetrics | null;
   features: FeatureCard[];
 };
 
