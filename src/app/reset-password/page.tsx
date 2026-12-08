@@ -5,9 +5,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
 function getRecoveryErrorMessage(message: string) {
-  return /user is banned/i.test(message)
-    ? "This account is inactive. Ask an administrator to reactivate it in User Management, then request a new reset code."
-    : message;
+  return message;
 }
 
 export default function ResetPasswordPage() {
@@ -136,7 +134,9 @@ export default function ResetPasswordPage() {
     setStatus(null);
     try {
       const { error: resendError } =
-        await supabase.auth.resetPasswordForEmail(accountEmail);
+        await supabase.auth.resetPasswordForEmail(accountEmail, {
+          redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
+        });
       if (resendError) {
         setMessage(resendError.message);
         return;

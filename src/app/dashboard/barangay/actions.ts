@@ -30,8 +30,6 @@ function mapRow(row: {
 
 function validateForm(values: BarangayFormValues): string | null {
   if (!values.name.trim()) return "Barangay name is required.";
-  const pop = parseInt(values.population, 10);
-  if (Number.isNaN(pop) || pop < 0) return "Population must be a valid number.";
   if (!values.status) return "Status is required.";
   return null;
 }
@@ -39,8 +37,14 @@ function validateForm(values: BarangayFormValues): string | null {
 function toRow(values: BarangayFormValues) {
   return {
     name: values.name.trim(),
-    population: parseInt(values.population, 10),
     status: values.status,
+  };
+}
+
+function toInsertRow(values: BarangayFormValues) {
+  return {
+    ...toRow(values),
+    population: 0,
   };
 }
 
@@ -53,7 +57,7 @@ export async function createBarangay(
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("barangays")
-    .insert(toRow(values))
+    .insert(toInsertRow(values))
     .select()
     .single();
 

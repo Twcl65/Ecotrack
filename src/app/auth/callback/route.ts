@@ -5,7 +5,7 @@ export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
   const code = requestUrl.searchParams.get("code");
   const requestedNext = requestUrl.searchParams.get("next");
-  const nextPath = requestedNext === "/reset-password" ? requestedNext : "/reset-password";
+  const nextPath = requestedNext === "/reset-password" ? requestedNext : "/dashboard";
 
   if (code) {
     const supabase = await createClient();
@@ -16,6 +16,6 @@ export async function GET(request: Request) {
   }
 
   return NextResponse.redirect(
-    new URL("/reset-password", requestUrl.origin)
+    new URL(requestedNext === "/reset-password" ? "/reset-password" : "/dashboard", requestUrl.origin)
   );
 }

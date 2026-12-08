@@ -10,7 +10,6 @@ import {
   Plus,
   Route as RouteIcon,
   Search,
-  User,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import ArchivedBadge from "../ArchivedBadge";
@@ -26,7 +25,6 @@ import {
 
 type Props = {
   routes: Route[];
-  driverOptions: string[];
   barangayOptions: string[];
   vehicleDisplayOptions: VehicleDisplayOption[];
   onAdd: () => void;
@@ -47,7 +45,6 @@ function routeTitle(route: Route): string {
 
 export default function RouteTable({
   routes,
-  driverOptions,
   barangayOptions,
   vehicleDisplayOptions,
   onAdd,
@@ -59,7 +56,6 @@ export default function RouteTable({
   const [statusFilter, setStatusFilter] = useState<
     RouteStatus | "archived" | "all"
   >("all");
-  const [driverFilter, setDriverFilter] = useState("all");
   const [barangayFilter, setBarangayFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState(todayIso());
   const [page, setPage] = useState(1);
@@ -89,7 +85,6 @@ export default function RouteTable({
         statusFilter !== "archived" &&
         (r.archivedAt || r.status !== statusFilter)
       ) return false;
-      if (driverFilter !== "all" && r.driverName !== driverFilter) return false;
       if (barangayFilter !== "all") {
         const hay = `${r.barangay} ${r.area}`.toLowerCase();
         if (!hay.includes(barangayFilter.toLowerCase())) return false;
@@ -101,13 +96,11 @@ export default function RouteTable({
         r.name.toLowerCase().includes(q) ||
         r.area.toLowerCase().includes(q) ||
         r.barangay.toLowerCase().includes(q) ||
-        r.driverName.toLowerCase().includes(q) ||
-        r.vehicleId.toLowerCase().includes(q) ||
         (vehicle?.model.toLowerCase().includes(q) ?? false) ||
         (vehicle?.plateNumber.toLowerCase().includes(q) ?? false)
       );
       });
-  }, [routes, search, statusFilter, driverFilter, barangayFilter, vehicleByCode]);
+  }, [routes, search, statusFilter, barangayFilter, vehicleByCode]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -151,19 +144,6 @@ export default function RouteTable({
         />
 
         <FilterSelect
-          className="w-full sm:w-[130px]"
-          value={driverFilter}
-          onChange={(v) => {
-            setDriverFilter(v);
-            setPage(1);
-          }}
-          options={[
-            { value: "all", label: "All Drivers" },
-            ...driverOptions.map((d) => ({ value: d, label: d })),
-          ]}
-        />
-
-        <FilterSelect
           className="w-full sm:w-[140px]"
           value={barangayFilter}
           onChange={(v) => {
@@ -202,8 +182,6 @@ export default function RouteTable({
                 <th className="px-4 py-3">Barangay</th>
                 <th className="px-4 py-3">Distance</th>
                 <th className="px-4 py-3">Odometer</th>
-                <th className="px-4 py-3">Driver</th>
-                <th className="px-4 py-3">Vehicle</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3 text-center">Action</th>
               </tr>
@@ -211,7 +189,7 @@ export default function RouteTable({
             <tbody>
               {pageItems.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center text-gray-500">
+                  <td colSpan={6} className="px-4 py-10 text-center text-gray-500">
                     No routes found.
                   </td>
                 </tr>
@@ -255,32 +233,6 @@ export default function RouteTable({
                           <span className="text-gray-500">
                             {route.vehicleId ? "Vehicle details unavailable" : "Not assigned"}
                           </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100">
-                            <User className="h-4 w-4 text-gray-500" />
-                          </div>
-                          <div>
-                            <p className="font-medium text-gray-900">{route.driverName}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        {route.vehicleId ? (
-                          <>
-                            <p className="font-medium text-gray-900">
-                              {route.vehicleId}
-                            </p>
-                            <p className="text-xs text-gray-500">
-                              {vehicle
-                                ? `${vehicle.model} · ${vehicle.plateNumber}`
-                                : "Vehicle details unavailable"}
-                            </p>
-                          </>
-                        ) : (
-                          <span className="text-gray-500">Not assigned</span>
                         )}
                       </td>
                       <td className="px-4 py-3">

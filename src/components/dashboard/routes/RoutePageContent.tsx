@@ -8,21 +8,17 @@ import RouteKpiCards from "./RouteKpiCards";
 import RouteTable from "./RouteTable";
 import { computeRouteStats } from "@/lib/routes/stats";
 import type { Route } from "@/types/routes";
-import type { VehicleDisplayOption, VehicleOption } from "@/types/vehicles";
+import type { VehicleDisplayOption } from "@/types/vehicles";
 
 type Props = {
   initialRoutes: Route[];
-  driverOptions: string[];
   barangayOptions: string[];
-  vehicleOptions: VehicleOption[];
   vehicleDisplayOptions: VehicleDisplayOption[];
 };
 
 export default function RoutePageContent({
   initialRoutes,
-  driverOptions,
   barangayOptions,
-  vehicleOptions,
   vehicleDisplayOptions,
 }: Props) {
   const [routes, setRoutes] = useState(initialRoutes);
@@ -83,7 +79,6 @@ export default function RoutePageContent({
         <RouteKpiCards stats={stats} />
         <RouteTable
           routes={routes}
-          driverOptions={driverOptions}
           barangayOptions={barangayOptions}
           vehicleDisplayOptions={vehicleDisplayOptions}
           onAdd={openAdd}
@@ -104,9 +99,7 @@ export default function RoutePageContent({
         <RouteFormModal
           mode={formMode}
           route={editing}
-          driverOptions={driverOptions}
           barangayOptions={barangayOptions}
-          vehicleOptions={vehicleOptions}
           open
           onClose={() => setFormOpen(false)}
           onSuccess={handleSave}

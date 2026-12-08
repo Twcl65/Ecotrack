@@ -11,10 +11,10 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Calendar } from "react-native-calendars";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AppButton from "@/components/AppButton";
 import AppHeader from "@/components/AppHeader";
-import AppSelect from "@/components/AppSelect";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { fontSize, radius, spacing, type ThemeColors } from "@/constants/theme";
@@ -36,31 +36,18 @@ function formatDate(value: string | null) {
   });
 }
 
-function getPreferredMonthOptions() {
-  const currentMonth = new Date();
-  return Array.from({ length: 12 }, (_, offset) => {
-    const date = new Date(
-      currentMonth.getFullYear(),
-      currentMonth.getMonth() + offset,
-      1
-    );
-    const value = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-    return {
-      value,
-      label: date.toLocaleDateString(undefined, {
-        year: "numeric",
-        month: "long",
-      }),
-    };
-  });
+function todayDateString() {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
-function formatMaintenanceMonth(value: string | null) {
+function formatMaintenanceDate(value: string | null) {
   if (!value) return "Not specified";
-  const [year, month] = value.split("-").map(Number);
-  return new Date(year, month - 1, 1).toLocaleDateString(undefined, {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year, month - 1, day ?? 1).toLocaleDateString(undefined, {
     year: "numeric",
     month: "long",
+    day: day ? "numeric" : undefined,
   });
 }
 
@@ -81,10 +68,6 @@ export default function DriverVehicleScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const preferredMonthOptions = useMemo(
-    () => getPreferredMonthOptions(),
-    []
-  );
   const [vehicle, setVehicle] = useState<DriverVehicle | null>(null);
   const [requests, setRequests] = useState<DriverVehicleMaintenanceRequest[]>([]);
   const [expandedRequests, setExpandedRequests] = useState<Record<string, boolean>>({});
@@ -93,13 +76,14 @@ export default function DriverVehicleScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [requestType, setRequestType] =
     useState<(typeof VEHICLE_MAINTENANCE_REQUEST_TYPES)[number]>(
       VEHICLE_MAINTENANCE_REQUEST_TYPES[0]
     );
   const [description, setDescription] = useState("");
-  const [preferredMaintenanceMonth, setPreferredMaintenanceMonth] = useState(
-    () => getPreferredMonthOptions()[0]?.value ?? ""
+  const [preferredMaintenanceDate, setPreferredMaintenanceDate] = useState(
+    todayDateString
   );
   const [error, setError] = useState("");
   const driverId = profile?.id;
@@ -154,7 +138,7 @@ export default function DriverVehicleScreen() {
         vehicleId: vehicle.id,
         requestType,
         description,
-        preferredMaintenanceMonth,
+        preferredMaintenanceDate,
       });
       if (!result.success) {
         setError(result.error);
@@ -179,9 +163,7 @@ export default function DriverVehicleScreen() {
     setSubmittedRequest(null);
     setRequestType(VEHICLE_MAINTENANCE_REQUEST_TYPES[0]);
     setDescription("");
-    setPreferredMaintenanceMonth(
-      preferredMonthOptions[0]?.value ?? ""
-    );
+    setPreferredMaintenanceDate(todayDateString());
     setError("");
     setModalOpen(true);
   }
@@ -263,9 +245,9 @@ export default function DriverVehicleScreen() {
                 },
                 {
                   icon: "calendar-outline" as const,
-                  label: "Preferred Maintenance Month",
-                  value: formatMaintenanceMonth(
-                    submittedRequest.preferredMaintenanceMonth
+                  label: "Preferred Maintenance Date",
+                  value: formatMaintenanceDate(
+                    submittedRequest.preferredMaintenanceDate
                   ),
                 },
                 {
@@ -438,9 +420,9 @@ export default function DriverVehicleScreen() {
                       value: request.requestType,
                     },
                     {
-                      label: "Preferred Maintenance Month",
-                      value: formatMaintenanceMonth(
-                        request.preferredMaintenanceMonth
+                      label: "Preferred Maintenance Date",
+                      value: formatMaintenanceDate(
+                        request.preferredMaintenanceDate
                       ),
                     },
                     {
@@ -478,10 +460,10 @@ export default function DriverVehicleScreen() {
                       >
                         {request.description}
                       </Text>
-                      {request.preferredMaintenanceMonth ? (
+                      {request.preferredMaintenanceDate ? (
                         <Text style={styles.requestDate}>
-                          Preferred maintenance month:{" "}
-                          {formatMaintenanceMonth(request.preferredMaintenanceMonth)}
+                          Preferred maintenance date:{" "}
+                          {formatMaintenanceDate(request.preferredMaintenanceDate)}
                         </Text>
                       ) : null}
                       <Text style={styles.requestDate}>
@@ -568,24 +550,17 @@ export default function DriverVehicleScreen() {
                 </Pressable>
               ))}
             </View>
-            <AppSelect
-              label="Preferred maintenance month"
-              value={
-                preferredMonthOptions.find(
-                  (option) => option.value === preferredMaintenanceMonth
-                )?.label ?? ""
-              }
-              options={preferredMonthOptions.map((option) => option.label)}
-              onChange={(label) => {
-                const selectedOption = preferredMonthOptions.find(
-                  (option) => option.label === label
-                );
-                if (selectedOption) {
-                  setPreferredMaintenanceMonth(selectedOption.value);
-                }
-              }}
+            <Text style={styles.label}>Preferred maintenance date</Text>
+            <Pressable
+              onPress={() => setDatePickerOpen(true)}
               disabled={saving}
-            />
+              style={styles.datePickerButton}
+            >
+              <Text style={styles.datePickerText}>
+                {formatMaintenanceDate(preferredMaintenanceDate)}
+              </Text>
+              <Ionicons name="chevron-down" size={18} color={colors.textMuted} />
+            </Pressable>
             <TextInput
               multiline
               maxLength={2000}
@@ -610,6 +585,49 @@ export default function DriverVehicleScreen() {
               disabled={saving}
             />
           </ScrollView>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={datePickerOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDatePickerOpen(false)}
+      >
+        <View style={styles.datePickerBackdrop}>
+          <View style={styles.datePickerSheet}>
+            <View style={styles.datePickerHeader}>
+              <Text style={styles.datePickerTitle}>Preferred maintenance date</Text>
+              <Pressable onPress={() => setDatePickerOpen(false)} hitSlop={8}>
+                <Ionicons name="close" size={22} color={colors.textMuted} />
+              </Pressable>
+            </View>
+            <Calendar
+              minDate={todayDateString()}
+              markedDates={{
+                [preferredMaintenanceDate]: {
+                  selected: true,
+                  selectedColor: colors.primary,
+                },
+              }}
+              onDayPress={(day) => {
+                setPreferredMaintenanceDate(day.dateString);
+                setDatePickerOpen(false);
+              }}
+              theme={{
+                backgroundColor: colors.surface,
+                calendarBackground: colors.surface,
+                textSectionTitleColor: colors.textMuted,
+                selectedDayBackgroundColor: colors.primary,
+                selectedDayTextColor: "#ffffff",
+                todayTextColor: colors.primary,
+                dayTextColor: colors.text,
+                textDisabledColor: colors.textMuted,
+                monthTextColor: colors.text,
+                arrowColor: colors.primary,
+              }}
+            />
+          </View>
         </View>
       </Modal>
 
@@ -782,6 +800,36 @@ function createStyles(colors: ThemeColors) {
     },
     typeOptionText: { color: colors.textMuted, fontSize: fontSize.xs },
     typeOptionTextSelected: { color: colors.primary, fontWeight: "700" },
+    datePickerButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      backgroundColor: colors.background,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 14,
+    },
+    datePickerText: { color: colors.text, fontSize: fontSize.md },
+    datePickerBackdrop: {
+      flex: 1,
+      justifyContent: "center",
+      padding: spacing.md,
+      backgroundColor: "#0008",
+    },
+    datePickerSheet: {
+      borderRadius: radius.lg,
+      backgroundColor: colors.surface,
+      padding: spacing.md,
+    },
+    datePickerHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: spacing.sm,
+    },
+    datePickerTitle: { color: colors.text, fontSize: fontSize.md, fontWeight: "700" },
     description: {
       minHeight: 110,
       borderWidth: 1,

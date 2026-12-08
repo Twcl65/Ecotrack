@@ -23,7 +23,7 @@ export type DriverVehicleMaintenanceRequest = {
   vehicleModel?: string;
   requestType: string;
   description: string;
-  preferredMaintenanceMonth: string | null;
+  preferredMaintenanceDate: string | null;
   status: string;
   adminNote: string | null;
   scheduledMaintenanceDate: string | null;
@@ -38,6 +38,12 @@ export const VEHICLE_MAINTENANCE_REQUEST_TYPES = [
   "Safety issue",
   "Other",
 ] as const;
+
+function isValidDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
 
 export async function fetchAssignedVehicle(
   driverName: string
@@ -186,7 +192,7 @@ export async function fetchDriverVehicleMaintenanceRequests(
     vehicleModel: vehiclesById.get(row.vehicle_id)?.model,
     requestType: row.request_type,
     description: row.description,
-    preferredMaintenanceMonth: row.preferred_maintenance_month,
+    preferredMaintenanceDate: row.preferred_maintenance_month,
     status: row.status,
     adminNote: row.admin_note,
     scheduledMaintenanceDate: row.scheduled_maintenance_date,
@@ -215,7 +221,7 @@ export async function fetchDriverVehicleMaintenanceNotifications(
     vehicleId: row.vehicle_id,
     requestType: row.request_type,
     description: row.description,
-    preferredMaintenanceMonth: row.preferred_maintenance_month,
+    preferredMaintenanceDate: row.preferred_maintenance_month,
     status: row.status,
     adminNote: row.admin_note,
     scheduledMaintenanceDate: row.scheduled_maintenance_date,
@@ -228,7 +234,7 @@ export async function submitVehicleMaintenanceRequest(params: {
   vehicleId: string;
   requestType: (typeof VEHICLE_MAINTENANCE_REQUEST_TYPES)[number];
   description: string;
-  preferredMaintenanceMonth: string;
+  preferredMaintenanceDate: string;
 }): Promise<
   | { success: true; request: DriverVehicleMaintenanceRequest }
   | { success: false; error: string }
@@ -241,8 +247,8 @@ export async function submitVehicleMaintenanceRequest(params: {
   if (!VEHICLE_MAINTENANCE_REQUEST_TYPES.includes(params.requestType)) {
     return { success: false, error: "Select a valid request type." };
   }
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(params.preferredMaintenanceMonth)) {
-    return { success: false, error: "Select a valid preferred maintenance month." };
+  if (!isValidDate(params.preferredMaintenanceDate)) {
+    return { success: false, error: "Select a valid preferred maintenance date." };
   }
 
   const {
@@ -265,7 +271,7 @@ export async function submitVehicleMaintenanceRequest(params: {
       driver_name: "",
       request_type: params.requestType,
       description,
-      preferred_maintenance_month: params.preferredMaintenanceMonth,
+      preferred_maintenance_month: params.preferredMaintenanceDate,
     })
     .select(
       "id, vehicle_id, request_type, description, preferred_maintenance_month, status, admin_note, scheduled_maintenance_date, requested_at, updated_at"
@@ -280,7 +286,7 @@ export async function submitVehicleMaintenanceRequest(params: {
       vehicleId: data.vehicle_id,
       requestType: data.request_type,
       description: data.description,
-      preferredMaintenanceMonth: data.preferred_maintenance_month,
+      preferredMaintenanceDate: data.preferred_maintenance_month,
       status: data.status,
       adminNote: data.admin_note,
       scheduledMaintenanceDate: data.scheduled_maintenance_date,

@@ -34,7 +34,6 @@ export default function BarangayTable({
     return newestFirst.filter(
       (b) =>
         b.name.toLowerCase().includes(q) ||
-        b.population.toString().includes(q) ||
         b.status.toLowerCase().includes(q)
     );
   }, [barangays, search]);
@@ -54,8 +53,7 @@ export default function BarangayTable({
             Barangay Management
           </h2>
           <p className="mt-0.5 text-xs text-gray-500">
-            Manage barangay records, population data, and active status for
-            waste collection zones across Jasaan.
+            Manage barangay records and active status for waste collection zones across Jasaan.
           </p>
         </div>
         <div className="relative w-full max-w-xs shrink-0 sm:w-56">
@@ -86,7 +84,7 @@ export default function BarangayTable({
           <table className="w-full min-w-[520px] text-left text-sm">
             <thead className="sticky top-0 z-10 border-b border-gray-200 bg-gray-50/95">
               <tr>
-                {["Barangay Name", "Population", "Status", "Action"].map(
+                {["Barangay Name", "Status", "Action"].map(
                   (col) => (
                     <th
                       key={col}
@@ -102,7 +100,7 @@ export default function BarangayTable({
               {pageItems.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={4}
+                    colSpan={3}
                     className="px-4 py-8 text-center text-sm text-gray-500"
                   >
                     No barangays found. Click &quot;Add Barangay&quot; to create one.
@@ -116,9 +114,6 @@ export default function BarangayTable({
                   >
                     <td className="px-4 py-3 font-medium text-gray-900">
                       {row.name}
-                    </td>
-                    <td className="px-4 py-3 text-gray-800">
-                      {row.population.toLocaleString()}
                     </td>
                     <td className="px-4 py-3">
                       {row.archivedAt ? (

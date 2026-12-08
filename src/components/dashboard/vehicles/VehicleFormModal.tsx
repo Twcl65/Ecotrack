@@ -25,17 +25,6 @@ function initialValues(vehicle: Vehicle | null): VehicleFormValues {
     photoPath: vehicle?.photoPath ?? "",
     startingOdometerKm: String(vehicle?.startingOdometerKm ?? 0),
     currentOdometerKm: String(vehicle?.currentOdometerKm ?? 0),
-    lastMaintenanceDate: vehicle?.lastMaintenanceDate ?? "",
-    lastMaintenanceOdometerKm:
-      vehicle?.lastMaintenanceOdometerKm === null
-        ? ""
-        : String(vehicle?.lastMaintenanceOdometerKm ?? ""),
-    nextMaintenanceDate: vehicle?.nextMaintenanceDate ?? "",
-    nextMaintenanceOdometerKm:
-      vehicle?.nextMaintenanceOdometerKm === null
-        ? ""
-        : String(vehicle?.nextMaintenanceOdometerKm ?? ""),
-    maintenanceType: vehicle?.maintenanceType ?? "",
     status: vehicle?.status ?? "active",
   };
 }
@@ -101,7 +90,7 @@ export default function VehicleFormModal({
             {vehicle ? "Edit Vehicle" : "Add Vehicle"}
           </h2>
           <p className="mt-1 text-sm text-gray-500">
-            Enter vehicle details and keep its odometer and maintenance records current.
+            Enter vehicle details and current odometer information.
           </p>
         </div>
         <form onSubmit={submit} className="space-y-4 px-5 py-4">
@@ -233,66 +222,6 @@ export default function VehicleFormModal({
                   onChange={(event) =>
                     setForm({ ...form, currentOdometerKm: event.target.value })
                   }
-                  className={inputClass}
-                />
-              </Field>
-            </div>
-          </div>
-
-          <div className="border-t border-gray-100 pt-4">
-            <h3 className="mb-3 text-sm font-semibold text-gray-800">Maintenance</h3>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Last maintenance date">
-                <input
-                  type="date"
-                  value={form.lastMaintenanceDate}
-                  onChange={(event) =>
-                    setForm({ ...form, lastMaintenanceDate: event.target.value })
-                  }
-                  className={inputClass}
-                />
-              </Field>
-              <Field label="Last maintenance odometer (km)">
-                <input
-                  type="number"
-                  min="0"
-                  step="0.1"
-                  value={form.lastMaintenanceOdometerKm}
-                  onChange={(event) =>
-                    setForm({ ...form, lastMaintenanceOdometerKm: event.target.value })
-                  }
-                  className={inputClass}
-                />
-              </Field>
-              <Field label="Next maintenance date">
-                <input
-                  type="date"
-                  value={form.nextMaintenanceDate}
-                  onChange={(event) =>
-                    setForm({ ...form, nextMaintenanceDate: event.target.value })
-                  }
-                  className={inputClass}
-                />
-              </Field>
-              <Field label="Next maintenance odometer (km)">
-                <input
-                  type="number"
-                  min="0"
-                  step="0.1"
-                  value={form.nextMaintenanceOdometerKm}
-                  onChange={(event) =>
-                    setForm({ ...form, nextMaintenanceOdometerKm: event.target.value })
-                  }
-                  className={inputClass}
-                />
-              </Field>
-              <Field label="Maintenance type">
-                <input
-                  value={form.maintenanceType}
-                  onChange={(event) =>
-                    setForm({ ...form, maintenanceType: event.target.value })
-                  }
-                  placeholder="e.g. Oil Change"
                   className={inputClass}
                 />
               </Field>

@@ -12,7 +12,6 @@ export type Barangay = {
 
 export type BarangayFormValues = {
   name: string;
-  population: string;
   status: BarangayStatus;
 };
 

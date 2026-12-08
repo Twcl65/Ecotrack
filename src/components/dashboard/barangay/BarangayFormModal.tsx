@@ -18,7 +18,6 @@ type Props = {
 
 const emptyForm: BarangayFormValues = {
   name: "",
-  population: "",
   status: "active",
 };
 
@@ -39,7 +38,6 @@ export default function BarangayFormModal({
     if (mode === "edit" && barangay) {
       setForm({
         name: barangay.name,
-        population: String(barangay.population),
         status: barangay.status,
       });
     } else {
@@ -95,20 +93,6 @@ export default function BarangayFormModal({
               value={form.name}
               onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
               placeholder="Enter barangay name"
-              className={inputClass}
-            />
-          </Field>
-
-          <Field label="Population">
-            <input
-              type="number"
-              required
-              min={0}
-              value={form.population}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, population: e.target.value }))
-              }
-              placeholder="Enter population"
               className={inputClass}
             />
           </Field>

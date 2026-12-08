@@ -1,6 +1,6 @@
 "use client";
 
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { updateVehicleMaintenanceRequest } from "@/app/dashboard/vehicles/actions";
 import type {
@@ -29,11 +29,12 @@ function formatDate(value: string) {
   });
 }
 
-function formatMonth(value: string) {
-  const [year, month] = value.split("-").map(Number);
-  return new Date(year, month - 1, 1).toLocaleDateString(undefined, {
+function formatPreferredDate(value: string) {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year, month - 1, day ?? 1).toLocaleDateString(undefined, {
     year: "numeric",
     month: "long",
+    day: day ? "numeric" : undefined,
   });
 }
 
@@ -45,6 +46,7 @@ export default function VehicleMaintenanceRequestsTable({
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [selected, setSelected] = useState<VehicleMaintenanceRequest | null>(null);
+  const [viewing, setViewing] = useState<VehicleMaintenanceRequest | null>(null);
   const [status, setStatus] = useState<VehicleMaintenanceRequestStatus>("pending");
   const [scheduledDate, setScheduledDate] = useState("");
   const [adminNote, setAdminNote] = useState("");
@@ -186,13 +188,22 @@ export default function VehicleMaintenanceRequestsTable({
                   </span>
                 </td>
                 <td className="px-4 py-3">
-                  <button
-                    type="button"
-                    onClick={() => openRequest(request)}
-                    className="rounded-md border border-gray-200 px-3 py-1.5 font-semibold text-gray-700 hover:bg-gray-50"
-                  >
-                    View / Edit
-                  </button>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setViewing(request)}
+                      className="rounded-md border border-eco-primary px-2.5 py-1.5 font-semibold text-eco-primary hover:bg-eco-light"
+                    >
+                      View
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openRequest(request)}
+                      className="rounded-md bg-eco-primary px-2.5 py-1.5 font-semibold text-white hover:bg-eco-dark"
+                    >
+                      Edit
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -207,52 +218,107 @@ export default function VehicleMaintenanceRequestsTable({
         </table>
       </div>
 
+      {viewing && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="maintenance-request-view-title"
+            className="w-full max-w-md overflow-hidden rounded-lg bg-white shadow-xl"
+          >
+            <header className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
+              <h4 id="maintenance-request-view-title" className="flex items-center gap-2 text-sm font-bold text-gray-900">
+                <span className="rounded-md bg-emerald-100 p-1 text-eco-primary">
+                  <Search className="h-4 w-4" />
+                </span>
+                View Request Details
+              </h4>
+              <button
+                type="button"
+                onClick={() => setViewing(null)}
+                aria-label="Close"
+                className="rounded p-1 text-gray-500 hover:bg-gray-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </header>
+            <div className="p-4">
+              <div className="flex items-center gap-3 rounded-lg border border-gray-100 p-3">
+                <div className="h-16 w-20 rounded-md bg-[linear-gradient(135deg,#dce8dc,#1d4d35)]" />
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-sm font-bold text-gray-900">REQ-{viewing.id.replace(/-/g,"").slice(0,3).toUpperCase()}</span>
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold capitalize text-amber-700">
+                      {viewing.status.replace("_", " ")}
+                    </span>
+                  </div>
+                  <p className="mt-1 max-w-[220px] text-[11px] text-gray-600">
+                    Maintenance request submitted by <strong>{viewing.driverName}</strong>.
+                  </p>
+                </div>
+              </div>
+
+              <h5 className="mt-4 flex items-center gap-2 text-xs font-bold text-gray-800">
+                <span className="rounded bg-gray-100 px-1.5 py-1">▣</span>
+                Request Information
+              </h5>
+              <dl className="mt-2 grid grid-cols-[125px_1fr] gap-x-3 gap-y-1.5 text-xs">
+                <dt className="font-semibold text-gray-700">Request ID</dt>
+                <dd className="text-gray-700">REQ-{viewing.id.replace(/-/g,"").slice(0,3).toUpperCase()}</dd>
+                <dt className="font-semibold text-gray-700">Driver Name</dt>
+                <dd className="text-gray-700">{viewing.driverName}</dd>
+                <dt className="font-semibold text-gray-700">Contact Number</dt>
+                <dd className="text-gray-700">Not available</dd>
+                <dt className="font-semibold text-gray-700">Vehicle (Plate No.)</dt>
+                <dd className="text-gray-700">{viewing.vehicleCode} · {viewing.plateNumber}</dd>
+                <dt className="font-semibold text-gray-700">Maintenance Type</dt>
+                <dd className="text-gray-700">{viewing.requestType}</dd>
+                <dt className="font-semibold text-gray-700">Preferred Date</dt>
+                <dd className="text-gray-700">{viewing.preferredMaintenanceDate ? formatPreferredDate(viewing.preferredMaintenanceDate) : "Not specified"}</dd>
+                <dt className="font-semibold text-gray-700">Date Submitted</dt>
+                <dd className="text-gray-700">{formatDate(viewing.requestedAt)}</dd>
+                <dt className="font-semibold text-gray-700">Status</dt>
+                <dd className="text-gray-700 capitalize">{viewing.status.replace("_", " ")}</dd>
+              </dl>
+
+              <h5 className="mt-4 flex items-center gap-2 text-xs font-bold text-gray-800">
+                <span className="rounded bg-gray-100 px-1.5 py-1">◎</span>
+                Request Details / Remarks
+              </h5>
+              <p className="mt-2 text-xs text-gray-700">{viewing.description}</p>
+              <div className="mt-4 flex justify-end">
+                <button type="button" onClick={() => setViewing(null)} className="rounded-md border border-gray-200 px-5 py-2 text-xs font-semibold text-gray-700">
+                  Close
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
+
       {selected && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4">
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="maintenance-request-title"
-            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white shadow-xl"
+            className="max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-lg bg-white shadow-xl"
           >
-            <header className="border-b border-gray-100 px-5 py-4">
-              <h4 id="maintenance-request-title" className="text-lg font-bold text-gray-900">
-                Maintenance Request Details
+            <header className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
+              <h4 id="maintenance-request-title" className="flex items-center gap-2 text-sm font-bold text-gray-900">
+                <span className="rounded-md bg-emerald-100 p-1 text-eco-primary">▣</span>
+                Edit Maintenance Request
               </h4>
-              <p className="mt-1 text-xs text-gray-500">
-                {selected.id.slice(0, 8).toUpperCase()} · Submitted {formatDate(selected.requestedAt)}
-              </p>
+              <button type="button" onClick={() => setSelected(null)} aria-label="Close" className="rounded p-1 text-gray-500 hover:bg-gray-100">
+                <X className="h-4 w-4" />
+              </button>
             </header>
-            <form onSubmit={saveRequest} className="space-y-4 p-5">
-              <dl className="grid gap-3 rounded-lg bg-gray-50 p-4 text-sm sm:grid-cols-2">
-                <div>
-                  <dt className="text-xs text-gray-500">Vehicle</dt>
-                  <dd className="font-semibold text-gray-900">
-                    {selected.vehicleCode} · {selected.plateNumber}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-gray-500">Driver</dt>
-                  <dd className="font-semibold text-gray-900">{selected.driverName}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-gray-500">Request type</dt>
-                  <dd className="font-semibold text-gray-900">{selected.requestType}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-gray-500">Preferred month</dt>
-                  <dd className="font-semibold text-gray-900">
-                    {selected.preferredMaintenanceMonth
-                      ? formatMonth(selected.preferredMaintenanceMonth)
-                      : "Not specified"}
-                  </dd>
-                </div>
-                <div className="sm:col-span-2">
-                  <dt className="text-xs text-gray-500">Description</dt>
-                  <dd className="whitespace-pre-wrap text-gray-800">{selected.description}</dd>
-                </div>
-              </dl>
-              <div className="grid gap-3 sm:grid-cols-2">
+            <form onSubmit={saveRequest} className="space-y-4 p-4">
+              <div>
+                <p className="text-[11px] font-medium text-gray-500">Request ID</p>
+                <p className="mt-1 text-sm font-bold text-gray-900">REQ-{selected.id.replace(/-/g,"").slice(0,3).toUpperCase()}</p>
+              </div>
+              <div className="grid gap-3">
                 <label className="block text-xs font-medium text-gray-700">
                   Status
                   <select
@@ -268,7 +334,7 @@ export default function VehicleMaintenanceRequestsTable({
                   </select>
                 </label>
                 <label className="block text-xs font-medium text-gray-700">
-                  Next service maintenance date
+                  Next Maintenance Date
                   <input
                     required={status === "approved"}
                     disabled={status === "completed" || status === "rejected"}
@@ -278,13 +344,13 @@ export default function VehicleMaintenanceRequestsTable({
                     aria-describedby="scheduled-maintenance-help"
                     className="mt-1.5 w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm disabled:bg-gray-50"
                   />
-                  <span id="scheduled-maintenance-help" className="mt-1 block font-normal text-gray-500">
+                  <span id="scheduled-maintenance-help" className="sr-only">
                     Choose the planned service date. A date is required to approve this request.
                   </span>
                 </label>
               </div>
               <label className="block text-xs font-medium text-gray-700">
-                Admin response / notes
+                Remarks (Optional)
                 <textarea
                   rows={3}
                   maxLength={1000}
@@ -301,7 +367,7 @@ export default function VehicleMaintenanceRequestsTable({
                   disabled={saving}
                   className="rounded-lg border border-gray-200 px-4 py-2 text-sm text-gray-700"
                 >
-                  Close
+                  Cancel
                 </button>
                 <button
                   type="submit"

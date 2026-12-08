@@ -11,7 +11,6 @@ import {
 import type { Route, RouteFormStop, RouteFormValues, RouteStatus } from "@/types/routes";
 import { ROUTE_STATUS_OPTIONS } from "@/types/routes";
 import { routeToFormValues } from "@/lib/routes/format";
-import type { VehicleOption } from "@/types/vehicles";
 import {
   defaultStopDescription,
   defaultStopName,
@@ -31,9 +30,7 @@ const RouteEditorMap = dynamic(() => import("./RouteEditorMap"), {
 type Props = {
   mode: "add" | "edit";
   route?: Route;
-  driverOptions: string[];
   barangayOptions: string[];
-  vehicleOptions: VehicleOption[];
   open: boolean;
   onClose: () => void;
   onSuccess: (route: Route) => void;
@@ -81,25 +78,16 @@ function parseBarangayList(value: string): string[] {
     .filter(Boolean);
 }
 
-function withCurrentChoice(options: string[], current: string): string[] {
-  if (!current || options.includes(current)) return options;
-  return [current, ...options];
-}
-
 export default function RouteFormModal({
   mode,
   route,
-  driverOptions,
   barangayOptions,
-  vehicleOptions,
   open,
   onClose,
   onSuccess,
 }: Props) {
   const [form, setForm] = useState<RouteFormValues>(() => formForRoute(route));
-  const [drivers, setDrivers] = useState<string[]>(driverOptions);
   const [barangays, setBarangays] = useState<string[]>(barangayOptions);
-  const [vehicles, setVehicles] = useState<VehicleOption[]>(vehicleOptions);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -118,25 +106,10 @@ export default function RouteFormModal({
     let mounted = true;
     fetchRouteFormOptions()
       .then(({
-        driverOptions: freshDrivers,
         barangayOptions: freshBarangays,
-        vehicleOptions: freshVehicles,
       }) => {
         if (mounted) {
-          setDrivers(freshDrivers);
           setBarangays(freshBarangays);
-          setVehicles(freshVehicles);
-          setForm((current) => {
-            if (current.vehicleId) return current;
-            const assigned = freshVehicles.filter(
-              (vehicle) =>
-                vehicle.assignedDriver?.toLocaleLowerCase() ===
-                current.driverName.toLocaleLowerCase()
-            );
-            return assigned.length === 1
-              ? { ...current, vehicleId: assigned[0].vehicleCode }
-              : current;
-          });
         }
       })
       .catch((loadError: unknown) => {
@@ -221,15 +194,6 @@ export default function RouteFormModal({
   const selectedBarangays = parseBarangayList(form.barangay);
   const primaryBarangay = selectedBarangays[0] ?? "";
 
-  const driverChoices = withCurrentChoice(drivers, form.driverName);
-  const vehiclesForDriver = vehicles.filter(
-    (vehicle) =>
-      vehicle.assignedDriver?.toLocaleLowerCase() ===
-      form.driverName.toLocaleLowerCase()
-  );
-  const selectedVehicle = vehicles.find(
-    (vehicle) => vehicle.vehicleCode === form.vehicleId
-  );
   const barangayChoices = [...barangays];
   for (const name of selectedBarangays) {
     if (!barangayChoices.includes(name)) barangayChoices.unshift(name);
@@ -494,73 +458,6 @@ export default function RouteFormModal({
                 className={readOnlyClass}
               />
               <p className="mt-0.5 text-xs text-gray-400">Auto-calculated from distance</p>
-            </Field>
-            <Field label="Driver">
-              <select
-                required
-                value={form.driverName}
-                onChange={(e) => {
-                  const driverName = e.target.value;
-                  const assigned = vehicles.filter(
-                    (vehicle) =>
-                      vehicle.assignedDriver?.toLocaleLowerCase() ===
-                      driverName.toLocaleLowerCase()
-                  );
-                  setForm({
-                    ...form,
-                    driverName,
-                    vehicleId: assigned.length === 1 ? assigned[0].vehicleCode : "",
-                  });
-                }}
-                className={inputClass}
-              >
-                <option value="">Select driver</option>
-                {driverChoices.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-              {driverChoices.length === 0 && (
-                <p className="mt-1 text-xs text-amber-600">
-                  No drivers found. Add driver accounts in User Management first.
-                </p>
-              )}
-            </Field>
-            <Field label="Vehicle ID">
-              <select
-                value={form.vehicleId}
-                onChange={(e) => setForm({ ...form, vehicleId: e.target.value })}
-                className={inputClass}
-                disabled={vehiclesForDriver.length === 0 && !form.vehicleId}
-              >
-                <option value="">
-                  {vehiclesForDriver.length
-                    ? "Select vehicle"
-                    : "No registered vehicle assigned"}
-                </option>
-                {vehiclesForDriver.map((vehicle) => (
-                  <option key={vehicle.id} value={vehicle.vehicleCode}>
-                    {vehicle.vehicleCode} · {vehicle.model}
-                  </option>
-                ))}
-                {form.vehicleId &&
-                  !vehiclesForDriver.some(
-                    (vehicle) => vehicle.vehicleCode === form.vehicleId
-                  ) && (
-                    <option value={form.vehicleId}>
-                      {form.vehicleId} · legacy assignment
-                    </option>
-                  )}
-              </select>
-              <p className="mt-1 text-xs text-gray-500">
-                Model: {selectedVehicle?.model ?? "No registered vehicle model"}
-              </p>
-              {form.driverName && vehiclesForDriver.length === 0 && !form.vehicleId && (
-                <p className="mt-1 text-xs text-amber-700">
-                  Assign an active vehicle to this driver in Manage Vehicles first.
-                </p>
-              )}
             </Field>
           </div>
 

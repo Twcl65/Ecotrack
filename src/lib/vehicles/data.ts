@@ -197,7 +197,7 @@ export async function getVehicleMaintenanceRequests(): Promise<
       driverName: request.driver_name,
       requestType: request.request_type,
       description: request.description,
-      preferredMaintenanceMonth: request.preferred_maintenance_month,
+      preferredMaintenanceDate: request.preferred_maintenance_month,
       status: request.status,
       adminNote: request.admin_note,
       scheduledMaintenanceDate: request.scheduled_maintenance_date,

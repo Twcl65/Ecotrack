@@ -50,7 +50,7 @@ export type VehicleMaintenanceRequest = {
   driverName: string;
   requestType: string;
   description: string;
-  preferredMaintenanceMonth: string | null;
+  preferredMaintenanceDate: string | null;
   status: VehicleMaintenanceRequestStatus;
   adminNote: string | null;
   scheduledMaintenanceDate: string | null;
@@ -97,10 +97,5 @@ export type VehicleFormValues = {
   photoPath: string;
   startingOdometerKm: string;
   currentOdometerKm: string;
-  lastMaintenanceDate: string;
-  lastMaintenanceOdometerKm: string;
-  nextMaintenanceDate: string;
-  nextMaintenanceOdometerKm: string;
-  maintenanceType: string;
   status: VehicleStatus;
 };

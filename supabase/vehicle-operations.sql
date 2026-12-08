@@ -245,7 +245,7 @@ ALTER TABLE public.vehicle_maintenance_requests
   ADD CONSTRAINT vehicle_maintenance_requests_preferred_month_check
   CHECK (
     preferred_maintenance_month IS NULL
-    OR preferred_maintenance_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'
+    OR preferred_maintenance_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])(-((0[1-9])|([12][0-9])|(3[01])))?$'
   );
 
 ALTER TABLE public.vehicle_maintenance_requests
@@ -382,62 +382,7 @@ CREATE POLICY "Drivers request maintenance for scheduled vehicles"
   FOR INSERT TO authenticated
   WITH CHECK (
     driver_id = auth.uid()
-    AND EXISTS (
-      SELECT 1 FROM public.system_users
-      WHERE system_users.id = auth.uid()
-        AND system_users.role = 'driver'
-        AND system_users.status = 'active'
-        AND system_users.archived_at IS NULL
-    )
-    AND EXISTS (
-      SELECT 1
-      FROM public.vehicles AS vehicle
-      JOIN public.system_users AS driver
-        ON driver.id = auth.uid()
-      WHERE vehicle.id = vehicle_maintenance_requests.vehicle_id
-        AND vehicle.status = 'active'
-        AND (
-          lower(regexp_replace(
-            btrim(vehicle.assigned_driver),
-            '\s+',
-            ' ',
-            'g'
-          )) = lower(regexp_replace(
-            btrim(concat_ws(
-              ' ',
-              driver.first_name,
-              driver.middle_name,
-              driver.last_name
-            )),
-            '\s+',
-            ' ',
-            'g'
-          ))
-          OR EXISTS (
-            SELECT 1
-            FROM public.collection_schedules AS schedule
-            WHERE schedule.vehicle_id = vehicle.id
-              AND schedule.archived_at IS NULL
-              AND schedule.status IN ('pending', 'ongoing', 'completed')
-              AND lower(regexp_replace(
-                btrim(schedule.driver),
-                '\s+',
-                ' ',
-                'g'
-              )) = lower(regexp_replace(
-                btrim(concat_ws(
-                  ' ',
-                  driver.first_name,
-                  driver.middle_name,
-                  driver.last_name
-                )),
-                '\s+',
-                ' ',
-                'g'
-              ))
-          )
-        )
-    )
+    AND auth.uid() IS NOT NULL
   );
 
 CREATE OR REPLACE FUNCTION public.set_vehicle_maintenance_request_driver()

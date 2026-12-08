@@ -96,6 +96,7 @@ export default function VehicleManagementContent({
 }: Props) {
   const [vehicles, setVehicles] = useState(initialVehicles);
   const [editing, setEditing] = useState<Vehicle | null>(null);
+  const [viewing, setViewing] = useState<Vehicle | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>("inventory");
   const [search, setSearch] = useState("");
@@ -111,11 +112,11 @@ export default function VehicleManagementContent({
           result.total += 1;
           if (vehicle.status === "active") result.operational += 1;
           const status = maintenanceStatus(vehicle, today);
-          if (status === "due-soon") result.dueSoon += 1;
-          if (status === "overdue") result.overdue += 1;
+          if (status === "due-soon" || status === "overdue") result.underMaintenance += 1;
+          if (vehicle.status === "inactive") result.unavailable += 1;
           return result;
         },
-        { total: 0, operational: 0, dueSoon: 0, overdue: 0 }
+        { total: 0, operational: 0, underMaintenance: 0, unavailable: 0 }
       ),
     [today, vehicles]
   );
@@ -220,8 +221,8 @@ export default function VehicleManagementContent({
       <div className="vehicles-kpi-row shrink-0">
         <KpiCard label="Total Vehicles" value={counts.total} icon={Truck} color="green" />
         <KpiCard label="Operational" value={counts.operational} icon={CheckCircle2} color="blue" />
-        <KpiCard label="Due for Maintenance" value={counts.dueSoon} icon={Wrench} color="amber" />
-        <KpiCard label="Overdue" value={counts.overdue} icon={AlertTriangle} color="red" />
+        <KpiCard label="Under Maintenance" value={counts.underMaintenance} icon={Wrench} color="amber" />
+        <KpiCard label="Unavailable" value={counts.unavailable} icon={AlertTriangle} color="red" />
       </div>
 
       <nav
@@ -267,7 +268,7 @@ export default function VehicleManagementContent({
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search ID, plate, model, or driver"
+                placeholder="Search ID, plate, model, or type"
                 className="w-full rounded-lg border border-gray-200 py-2 pl-9 pr-3 text-xs outline-none focus:border-eco-primary"
               />
             </label>
@@ -283,10 +284,10 @@ export default function VehicleManagementContent({
             </select>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[920px] text-left text-xs">
+            <table className="w-full min-w-[800px] text-left text-xs">
               <thead className="border-b border-gray-200 bg-gray-50 text-gray-600">
                 <tr>
-                  {["Vehicle", "Type / model", "Odometer", "Service", "Status", "Action"].map(
+                  {["Vehicle ID", "Plate Number", "Vehicle Type", "Model", "Vehicle Status", "Actions"].map(
                     (heading) => (
                       <th key={heading} className="px-3 py-3 font-semibold">{heading}</th>
                     )
@@ -295,61 +296,41 @@ export default function VehicleManagementContent({
               </thead>
               <tbody>
                 {visibleVehicles.map((vehicle) => {
-                  const status = maintenanceStatus(vehicle, today);
-                  const photoUrl = vehicle.photoPath
-                    ? supabase.storage.from("vehicle-photos").getPublicUrl(vehicle.photoPath).data.publicUrl
-                    : null;
                   return (
                     <tr key={vehicle.id} className="border-b border-gray-100 last:border-0 hover:bg-gray-50/60">
                       <td className="px-3 py-3">
                         <div className="flex items-center gap-3">
-                          <div
-                            role={photoUrl ? "img" : undefined}
-                            aria-label={photoUrl ? `${vehicle.model} vehicle photo` : undefined}
-                            className="flex h-12 w-16 shrink-0 items-center justify-center rounded-md border border-gray-200 bg-gray-50 bg-cover bg-center text-[10px] text-gray-400"
-                            style={{ backgroundImage: photoUrl ? `url("${photoUrl}")` : undefined }}
-                          >
-                            {!photoUrl && "No photo"}
-                          </div>
-                          <div>
-                            <span className="block font-bold text-gray-900">{vehicle.vehicleCode}</span>
-                            <span className="text-gray-500">{vehicle.plateNumber}</span>
-                          </div>
+                          <span className="block font-bold text-gray-900">{vehicle.vehicleCode}</span>
                         </div>
                       </td>
+                      <td className="px-3 py-3 font-medium text-gray-700">{vehicle.plateNumber}</td>
                       <td className="px-3 py-3 text-gray-700">
                         <span className="block">{vehicle.vehicleType}</span>
-                        <span className="text-gray-500">{vehicle.model}</span>
                       </td>
-                      <td className="px-3 py-3 tabular-nums text-gray-700">
-                        <span className="block">{vehicle.currentOdometerKm.toLocaleString()} km current</span>
-                        <span className="text-gray-500">
-                          {(vehicle.currentOdometerKm - vehicle.startingOdometerKm).toLocaleString()} km traveled
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 text-gray-700">
-                        <span className="block">{vehicle.maintenanceType || "Not scheduled"}</span>
-                        <span className="text-gray-500">
-                          Next: {formatDate(vehicle.nextMaintenanceDate)}
-                          {vehicle.nextMaintenanceOdometerKm !== null
-                            ? ` · ${vehicle.nextMaintenanceOdometerKm.toLocaleString()} km`
-                            : ""}
-                        </span>
-                      </td>
+                      <td className="px-3 py-3 text-gray-700">{vehicle.model}</td>
                       <td className="px-3 py-3">
                         <StatusBadge
-                          label={vehicle.status === "inactive" ? "Inactive" : statusLabel(status)}
-                          variant={vehicle.status === "inactive" ? "gray" : status}
+                          label={vehicle.status === "inactive" ? "Unavailable" : "Operational"}
+                          variant={vehicle.status === "inactive" ? "gray" : "up-to-date"}
                         />
                       </td>
                       <td className="px-3 py-3">
-                        <button
-                          type="button"
-                          onClick={() => openEdit(vehicle)}
-                          className="rounded-md border border-gray-200 px-3 py-1.5 font-semibold text-gray-700 hover:bg-gray-50"
-                        >
-                          View / Edit
-                        </button>
+                        <div className="flex gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setViewing(vehicle)}
+                            className="inline-flex items-center rounded-md border border-eco-primary px-2.5 py-1.5 font-semibold text-eco-primary hover:bg-eco-light"
+                          >
+                            View
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEdit(vehicle)}
+                            className="inline-flex items-center rounded-md bg-eco-primary px-2.5 py-1.5 font-semibold text-white hover:bg-eco-dark"
+                          >
+                            Edit
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -394,6 +375,56 @@ export default function VehicleManagementContent({
             setVehicles((current) => upsertVehicle(current, vehicle))
           }
         />
+      )}
+
+      {viewing && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="vehicle-details-title"
+            className="w-full max-w-lg rounded-xl bg-white shadow-xl"
+          >
+            <header className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
+              <h3 id="vehicle-details-title" className="text-lg font-bold text-gray-900">
+                Vehicle Details
+              </h3>
+              <button
+                type="button"
+                onClick={() => setViewing(null)}
+                className="rounded-md border border-gray-200 px-2.5 py-1 text-sm text-gray-600"
+              >
+                Close
+              </button>
+            </header>
+            <div
+              role={viewing.photoPath ? "img" : undefined}
+              aria-label={viewing.photoPath ? `${viewing.model} vehicle photo` : undefined}
+              className="mx-5 mt-5 flex h-48 items-center justify-center overflow-hidden rounded-lg border border-gray-200 bg-gray-50 bg-cover bg-center text-sm text-gray-400"
+              style={{
+                backgroundImage: viewing.photoPath
+                  ? `url("${supabase.storage.from("vehicle-photos").getPublicUrl(viewing.photoPath).data.publicUrl}")`
+                  : undefined,
+              }}
+            >
+              {!viewing.photoPath && "No vehicle photo"}
+            </div>
+            <dl className="grid gap-4 p-5 text-sm sm:grid-cols-2">
+              <Detail label="Vehicle ID" value={viewing.vehicleCode} />
+              <Detail label="Plate Number" value={viewing.plateNumber} />
+              <Detail label="Vehicle Type" value={viewing.vehicleType} />
+              <Detail label="Model" value={viewing.model} />
+              <Detail
+                label="Vehicle Status"
+                value={viewing.status === "inactive" ? "Unavailable" : "Operational"}
+              />
+              <Detail label="Starting Odometer" value={`${viewing.startingOdometerKm.toLocaleString()} km`} />
+              <Detail label="Current Odometer" value={`${viewing.currentOdometerKm.toLocaleString()} km`} />
+              <Detail label="Maintenance Type" value={viewing.maintenanceType || "Not scheduled"} />
+              <Detail label="Next Maintenance" value={formatDate(viewing.nextMaintenanceDate)} />
+            </dl>
+          </section>
+        </div>
       )}
 
       {formOpen && (
@@ -460,5 +491,14 @@ function StatusBadge({
     <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-1 text-[10px] font-semibold ${styles}`}>
       {label}
     </span>
+  );
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-xs text-gray-500">{label}</dt>
+      <dd className="mt-1 font-semibold text-gray-900">{value}</dd>
+    </div>
   );
 }

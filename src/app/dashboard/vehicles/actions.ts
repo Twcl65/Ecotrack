@@ -32,11 +32,6 @@ function validateVehicle(values: VehicleFormValues): string | null {
     typeof values.model !== "string" ||
     typeof values.startingOdometerKm !== "string" ||
     typeof values.currentOdometerKm !== "string" ||
-    typeof values.lastMaintenanceDate !== "string" ||
-    typeof values.lastMaintenanceOdometerKm !== "string" ||
-    typeof values.nextMaintenanceDate !== "string" ||
-    typeof values.nextMaintenanceOdometerKm !== "string" ||
-    typeof values.maintenanceType !== "string" ||
     typeof values.photoPath !== "string"
   ) {
     return "Enter valid vehicle details.";
@@ -61,33 +56,6 @@ function validateVehicle(values: VehicleFormValues): string | null {
   if (!Number.isFinite(currentOdometer) || currentOdometer < startingOdometer) {
     return "Current odometer must be at least the starting reading.";
   }
-  if (
-    values.lastMaintenanceOdometerKm &&
-    Number(values.lastMaintenanceOdometerKm) > currentOdometer
-  ) {
-    return "Last maintenance odometer cannot exceed the current reading.";
-  }
-  if (values.lastMaintenanceDate && !isDate(values.lastMaintenanceDate)) {
-    return "Enter a valid last maintenance date.";
-  }
-  if (values.nextMaintenanceDate && !isDate(values.nextMaintenanceDate)) {
-    return "Enter a valid next maintenance date.";
-  }
-  for (const [label, value] of [
-    ["last", values.lastMaintenanceOdometerKm],
-    ["next", values.nextMaintenanceOdometerKm],
-  ] as const) {
-    if (value && (!Number.isFinite(Number(value)) || Number(value) < 0)) {
-      return `Enter a valid ${label} maintenance odometer reading.`;
-    }
-  }
-  if (
-    Boolean(values.nextMaintenanceDate || values.nextMaintenanceOdometerKm) !==
-    Boolean(values.maintenanceType.trim())
-  ) {
-    return "Enter a maintenance type and at least one next maintenance target.";
-  }
-
   return null;
 }
 
@@ -173,15 +141,6 @@ function vehicleValues(values: VehicleFormValues) {
     photo_path: values.photoPath.trim() || null,
     starting_odometer_km: Number(values.startingOdometerKm),
     current_odometer_km: Number(values.currentOdometerKm),
-    last_maintenance_date: values.lastMaintenanceDate || null,
-    last_maintenance_odometer_km: values.lastMaintenanceOdometerKm
-      ? Number(values.lastMaintenanceOdometerKm)
-      : null,
-    next_maintenance_date: values.nextMaintenanceDate || null,
-    next_maintenance_odometer_km: values.nextMaintenanceOdometerKm
-      ? Number(values.nextMaintenanceOdometerKm)
-      : null,
-    maintenance_type: values.maintenanceType.trim() || null,
     status: values.status,
     updated_at: new Date().toISOString(),
   };
@@ -198,7 +157,15 @@ export async function saveVehicle(
   const payload = vehicleValues(values);
   const query = id
     ? supabase.from("vehicles").update(payload).eq("id", id)
-    : supabase.from("vehicles").insert({ ...payload, assigned_driver: null });
+    : supabase.from("vehicles").insert({
+        ...payload,
+        assigned_driver: null,
+        last_maintenance_date: null,
+        last_maintenance_odometer_km: null,
+        next_maintenance_date: null,
+        next_maintenance_odometer_km: null,
+        maintenance_type: null,
+      });
   const { data, error } = await query.select("*").single();
 
   if (error) {
