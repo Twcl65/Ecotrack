@@ -42,9 +42,26 @@ export async function getSchedules(includeArchived = false): Promise<Schedule[]>
     if (error || !data?.length) return [];
 
     const routeById = new Map<string, Route>(routes.map((r) => [r.id, r]));
+    const vehicleIds = [...new Set(
+      data.map((row) => row.vehicle_id).filter((id): id is string => Boolean(id))
+    )];
+    const { data: vehicleRows, error: vehicleError } = vehicleIds.length
+      ? await supabase.from("vehicles").select("id, vehicle_code").in("id", vehicleIds)
+      : { data: [], error: null };
+    if (vehicleError) {
+      throw new Error(`Could not load vehicles for schedules: ${vehicleError.message}`);
+    }
+    const vehicleById = new Map(
+      (vehicleRows ?? []).map((vehicle) => [vehicle.id, vehicle.vehicle_code])
+    );
+
     return data
       .map((row) =>
-        mapScheduleRow(row, row.route_id ? routeById.get(row.route_id) : undefined)
+        mapScheduleRow(
+          row,
+          row.route_id ? routeById.get(row.route_id) : undefined,
+          row.vehicle_id ? vehicleById.get(row.vehicle_id) ?? null : null
+        )
       )
       .sort((a, b) => Number(Boolean(a.archivedAt)) - Number(Boolean(b.archivedAt)));
   } catch {

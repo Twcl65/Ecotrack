@@ -34,6 +34,7 @@ export default function SchedulesListView({
         s.barangay.toLowerCase().includes(q) ||
         s.dateLabel.toLowerCase().includes(q) ||
         (s.routeLabel?.toLowerCase().includes(q) ?? false) ||
+        (s.vehicleLabel?.toLowerCase().includes(q) ?? false) ||
         (s.driver?.toLowerCase().includes(q) ?? false)
     );
   }, [schedules, search]);
@@ -74,10 +75,10 @@ export default function SchedulesListView({
 
       <div className="dashboard-card min-h-0 flex-1 overflow-hidden">
         <div className="h-full overflow-auto">
-          <table className="w-full min-w-[640px] text-left text-sm">
+          <table className="w-full min-w-[760px] text-left text-sm">
             <thead className="sticky top-0 z-10 border-b border-gray-200 bg-gray-50/95">
               <tr>
-                {["Date", "Barangay", "Route", "Time", "Driver", "Status", "Action"].map(
+                {["Date", "Barangay", "Route", "Vehicle", "Time", "Driver", "Status", "Action"].map(
                   (col) => (
                     <th
                       key={col}
@@ -93,7 +94,7 @@ export default function SchedulesListView({
               {pageItems.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={8}
                     className="px-4 py-8 text-center text-sm text-gray-500"
                   >
                     No schedules found. Click &quot;Add Schedule&quot; to create one.
@@ -113,6 +114,9 @@ export default function SchedulesListView({
                   </td>
                   <td className="px-4 py-3 text-gray-600">
                     {row.routeLabel ?? "—"}
+                  </td>
+                  <td className="px-4 py-3 text-gray-600">
+                    {row.vehicleLabel ?? "—"}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-gray-600">
                     {row.timeStart && row.timeEnd

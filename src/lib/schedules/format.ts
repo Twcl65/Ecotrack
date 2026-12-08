@@ -63,7 +63,8 @@ export function mapScheduleRow(
     status: string;
     archived_at?: string | null;
   },
-  route?: Route
+  route?: Route,
+  vehicleLabel: string | null = null
 ): Schedule {
   return {
     id: row.id,
@@ -72,6 +73,7 @@ export function mapScheduleRow(
     barangay: row.barangay,
     routeId: row.route_id ?? null,
     vehicleId: row.vehicle_id ?? null,
+    vehicleLabel,
     actualDistanceKm: Number(row.actual_distance_km ?? 0),
     routeLabel: route ? `${route.routeCode} — ${route.name}` : null,
     timeStart: formatTimeDisplay(row.time_start),

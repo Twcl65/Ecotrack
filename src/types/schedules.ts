@@ -13,6 +13,7 @@ export type Schedule = {
   barangay: string;
   routeId: string | null;
   vehicleId: string | null;
+  vehicleLabel: string | null;
   actualDistanceKm: number;
   routeLabel: string | null;
   timeStart: string | null;
