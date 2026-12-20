@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Archive,
+  CarFront,
   Eye,
   Gauge,
   Pencil,
@@ -16,6 +17,7 @@ import ArchivedBadge from "../ArchivedBadge";
 import RouteStatusBadge from "./RouteStatusBadge";
 import { todayIso } from "@/lib/date";
 import type { Route, RouteStatus } from "@/types/routes";
+import type { Schedule } from "@/types/schedules";
 import type { VehicleDisplayOption } from "@/types/vehicles";
 import {
   ROUTE_STATUS_OPTIONS,
@@ -27,6 +29,7 @@ type Props = {
   routes: Route[];
   barangayOptions: string[];
   vehicleDisplayOptions: VehicleDisplayOption[];
+  schedules: Schedule[];
   onAdd: () => void;
   onView: (route: Route) => void;
   onEdit: (route: Route) => void;
@@ -47,6 +50,7 @@ export default function RouteTable({
   routes,
   barangayOptions,
   vehicleDisplayOptions,
+  schedules,
   onAdd,
   onView,
   onEdit,
@@ -59,16 +63,53 @@ export default function RouteTable({
   const [barangayFilter, setBarangayFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState(todayIso());
   const [page, setPage] = useState(1);
-  const vehicleByCode = useMemo(
+  const vehicleById = useMemo(
     () =>
       new Map(
-        vehicleDisplayOptions.map((vehicle) => [
-          vehicle.vehicleCode.trim().toUpperCase(),
-          vehicle,
-        ])
+        vehicleDisplayOptions.map((vehicle) => [vehicle.id, vehicle])
       ),
     [vehicleDisplayOptions]
   );
+  const today = todayIso();
+  const scheduleByRoute = useMemo(() => {
+    const priority: Record<Schedule["status"], number> = {
+      ongoing: 0,
+      pending: 1,
+      completed: 2,
+      canceled: 3,
+      no_collection: 4,
+      maintenance: 5,
+    };
+    const eligibleSchedules = schedules
+      .filter(
+        (schedule) =>
+          schedule.routeId &&
+          schedule.vehicleId &&
+          !schedule.archivedAt &&
+          schedule.status !== "canceled" &&
+          schedule.status !== "no_collection" &&
+          schedule.status !== "maintenance"
+      )
+      .sort((a, b) => {
+        const aUpcoming = a.date >= today;
+        const bUpcoming = b.date >= today;
+        if (aUpcoming !== bUpcoming) return aUpcoming ? -1 : 1;
+        if (a.date !== b.date) {
+          return aUpcoming
+            ? a.date.localeCompare(b.date)
+            : b.date.localeCompare(a.date);
+        }
+        return priority[a.status] - priority[b.status];
+      });
+
+    const byRoute = new Map<string, Schedule>();
+    for (const schedule of eligibleSchedules) {
+      if (schedule.routeId && !byRoute.has(schedule.routeId)) {
+        byRoute.set(schedule.routeId, schedule);
+      }
+    }
+    return byRoute;
+  }, [schedules, today]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -90,17 +131,28 @@ export default function RouteTable({
         if (!hay.includes(barangayFilter.toLowerCase())) return false;
       }
       if (!q) return true;
-      const vehicle = vehicleByCode.get(r.vehicleId.trim().toUpperCase());
+      const scheduledVehicleId = scheduleByRoute.get(r.id)?.vehicleId;
+      const vehicle = scheduledVehicleId
+        ? vehicleById.get(scheduledVehicleId)
+        : undefined;
       return (
         r.routeCode.toLowerCase().includes(q) ||
         r.name.toLowerCase().includes(q) ||
         r.area.toLowerCase().includes(q) ||
         r.barangay.toLowerCase().includes(q) ||
         (vehicle?.model.toLowerCase().includes(q) ?? false) ||
+        (vehicle?.vehicleCode.toLowerCase().includes(q) ?? false) ||
         (vehicle?.plateNumber.toLowerCase().includes(q) ?? false)
       );
       });
-  }, [routes, search, statusFilter, barangayFilter, vehicleByCode]);
+  }, [
+    routes,
+    search,
+    statusFilter,
+    barangayFilter,
+    scheduleByRoute,
+    vehicleById,
+  ]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -175,11 +227,12 @@ export default function RouteTable({
 
       <div className="dashboard-card min-h-0 flex-1 overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1040px] text-left text-sm">
+          <table className="w-full min-w-[1160px] text-left text-sm">
             <thead>
               <tr className="border-b border-gray-100 bg-gray-50/80 text-xs font-semibold uppercase tracking-wide text-gray-500">
                 <th className="px-4 py-3">Route</th>
                 <th className="px-4 py-3">Barangay</th>
+                <th className="px-4 py-3">Vehicle</th>
                 <th className="px-4 py-3">Distance</th>
                 <th className="px-4 py-3">Odometer</th>
                 <th className="px-4 py-3">Status</th>
@@ -189,15 +242,16 @@ export default function RouteTable({
             <tbody>
               {pageItems.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-gray-500">
+                  <td colSpan={7} className="px-4 py-10 text-center text-gray-500">
                     No routes found.
                   </td>
                 </tr>
               ) : (
                 pageItems.map((route) => {
-                  const vehicle = vehicleByCode.get(
-                    route.vehicleId.trim().toUpperCase()
-                  );
+                  const schedule = scheduleByRoute.get(route.id);
+                  const vehicle = schedule?.vehicleId
+                    ? vehicleById.get(schedule.vehicleId)
+                    : undefined;
                   return (
                     <tr
                       key={route.id}
@@ -218,6 +272,28 @@ export default function RouteTable({
                       </td>
                       <td className="px-4 py-3 text-gray-700">{route.barangay}</td>
                       <td className="px-4 py-3">
+                        {vehicle ? (
+                          <span className="inline-flex items-center gap-1.5 text-gray-700">
+                            <CarFront className="h-3.5 w-3.5 shrink-0 text-gray-400" />
+                            <span>
+                              <span className="block font-medium text-gray-900">
+                                {vehicle.plateNumber}
+                              </span>
+                              <span className="block text-xs text-gray-500">
+                                {vehicle.vehicleCode}
+                                {vehicle.model ? ` · ${vehicle.model}` : ""}
+                              </span>
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="text-gray-500">
+                            {schedule?.vehicleId
+                              ? "Vehicle details unavailable"
+                              : "No vehicle scheduled"}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
                         <span className="inline-flex items-center gap-1.5 text-gray-700">
                           <RouteIcon className="h-3.5 w-3.5 text-gray-400" />
                           {formatDistance(route.distanceKm)}
@@ -231,7 +307,9 @@ export default function RouteTable({
                           </span>
                         ) : (
                           <span className="text-gray-500">
-                            {route.vehicleId ? "Vehicle details unavailable" : "Not assigned"}
+                            {schedule?.vehicleId
+                              ? "Vehicle details unavailable"
+                              : "No vehicle scheduled"}
                           </span>
                         )}
                       </td>

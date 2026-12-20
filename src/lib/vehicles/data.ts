@@ -146,7 +146,7 @@ export async function getVehicleDisplayOptions(): Promise<VehicleDisplayOption[]
   const supabase = await getAdminClient();
   const { data, error } = await supabase
     .from("vehicles")
-    .select("vehicle_code, model, plate_number, current_odometer_km")
+    .select("id, vehicle_code, model, plate_number, current_odometer_km")
     .order("vehicle_code");
 
   if (error) {
@@ -154,6 +154,7 @@ export async function getVehicleDisplayOptions(): Promise<VehicleDisplayOption[]
   }
 
   return (data ?? []).map((row) => ({
+    id: row.id,
     vehicleCode: row.vehicle_code,
     model: row.model,
     plateNumber: row.plate_number,

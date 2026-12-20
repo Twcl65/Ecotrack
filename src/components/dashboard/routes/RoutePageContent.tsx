@@ -8,18 +8,21 @@ import RouteKpiCards from "./RouteKpiCards";
 import RouteTable from "./RouteTable";
 import { computeRouteStats } from "@/lib/routes/stats";
 import type { Route } from "@/types/routes";
+import type { Schedule } from "@/types/schedules";
 import type { VehicleDisplayOption } from "@/types/vehicles";
 
 type Props = {
   initialRoutes: Route[];
   barangayOptions: string[];
   vehicleDisplayOptions: VehicleDisplayOption[];
+  schedules: Schedule[];
 };
 
 export default function RoutePageContent({
   initialRoutes,
   barangayOptions,
   vehicleDisplayOptions,
+  schedules,
 }: Props) {
   const [routes, setRoutes] = useState(initialRoutes);
   const [viewing, setViewing] = useState<Route | null>(null);
@@ -81,6 +84,7 @@ export default function RoutePageContent({
           routes={routes}
           barangayOptions={barangayOptions}
           vehicleDisplayOptions={vehicleDisplayOptions}
+          schedules={schedules}
           onAdd={openAdd}
           onView={setViewing}
           onEdit={openEdit}

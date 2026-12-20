@@ -374,7 +374,7 @@ export default function DriverVehicleScreen() {
                 <Ionicons name="bus-outline" size={32} color={colors.textMuted} />
                 <Text style={styles.sectionTitle}>No vehicle assigned</Text>
                 <Text style={styles.helper}>
-                  Ask an administrator to assign an active vehicle to your driver account.
+                  Ask an administrator to assign an active vehicle to one of your collection schedules.
                 </Text>
               </View>
             )}

@@ -13,6 +13,7 @@ import AppButton from "@/components/AppButton";
 import AppInput from "@/components/AppInput";
 import Logo from "@/components/Logo";
 import { colors, fontSize, radius, spacing } from "@/constants/theme";
+import { getPasswordRecoveryRedirectUrl } from "@/lib/auth";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 export default function ForgotPasswordScreen() {
@@ -23,7 +24,7 @@ export default function ForgotPasswordScreen() {
   const [error, setError] = useState<string | null>(null);
 
   async function handleSendReset() {
-    const accountEmail = email.trim();
+    const accountEmail = email.trim().toLowerCase();
     if (!accountEmail) {
       setError("Enter the email address associated with your account.");
       return;
@@ -37,7 +38,8 @@ export default function ForgotPasswordScreen() {
     setError(null);
     try {
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(
-        accountEmail
+        accountEmail,
+        { redirectTo: getPasswordRecoveryRedirectUrl() }
       );
       if (resetError) {
         console.error("[password-recovery] Supabase rejected the email request:", {

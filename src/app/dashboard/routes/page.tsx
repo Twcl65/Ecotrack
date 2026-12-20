@@ -6,16 +6,19 @@ import {
 import {
   getVehicleDisplayOptions,
 } from "@/lib/vehicles/data";
+import { getSchedules } from "@/lib/schedules/data";
 
 export default async function RoutesPage() {
   const [
     routes,
     barangayOptions,
     vehicleDisplayOptions,
+    schedules,
   ] = await Promise.all([
     getRoutes(true),
     getBarangayOptions(),
     getVehicleDisplayOptions(),
+    getSchedules(),
   ]);
 
   return (
@@ -23,6 +26,7 @@ export default async function RoutesPage() {
       initialRoutes={routes}
       barangayOptions={barangayOptions}
       vehicleDisplayOptions={vehicleDisplayOptions}
+      schedules={schedules}
     />
   );
 }

@@ -29,6 +29,7 @@ export type VehicleOption = {
 };
 
 export type VehicleDisplayOption = {
+  id: string;
   vehicleCode: string;
   model: string;
   plateNumber: string;

@@ -14,6 +14,7 @@ import AppInput from "@/components/AppInput";
 import Logo from "@/components/Logo";
 import { colors, fontSize, radius, spacing } from "@/constants/theme";
 import { useAuth } from "@/context/AuthContext";
+import { getPasswordRecoveryRedirectUrl } from "@/lib/auth";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 function getRecoveryErrorMessage(message: string) {
@@ -114,7 +115,9 @@ export default function ResetPasswordScreen() {
     setNotice(null);
     try {
       const { error: resendError } =
-        await supabase.auth.resetPasswordForEmail(accountEmail);
+        await supabase.auth.resetPasswordForEmail(accountEmail, {
+          redirectTo: getPasswordRecoveryRedirectUrl(),
+        });
       if (resendError) {
         setError(resendError.message);
       } else {

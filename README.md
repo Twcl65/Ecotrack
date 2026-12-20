@@ -60,6 +60,29 @@ For a manual SQL reset, keep `admin@ecotrack.com` in **Authentication → Users*
 
 In Supabase Dashboard → **Authentication** → **Emails** → **Reset Password**, update the email template to show the one-time code using `{{ .Token }}` (for example: `Your ECOTRACK password reset code is {{ .Token }}.`). Do not use `{{ .ConfirmationURL }}` for this code-based flow. Users enter the code in the website or mobile app, which verifies it before changing the password. Configure a production SMTP provider in Supabase for dependable email delivery.
 
+#### Configure Mailgun SMTP for web and mobile
+
+Both clients send recovery requests through Supabase Auth, so configure Mailgun once in the
+Supabase project; do not call Mailgun from browser or mobile code or put Mailgun credentials in
+app environment variables.
+
+1. In Mailgun, verify a sending domain and publish the DNS records Mailgun requires for sending.
+   A sandbox domain can only deliver to authorized recipients.
+2. Open that domain's **SMTP Credentials** in Mailgun and use its SMTP username and password.
+   These are not the Mailgun API key.
+3. In Supabase Dashboard → **Authentication** → **SMTP Settings**, enable custom SMTP and set:
+   - Host: `smtp.mailgun.org` (US) or `smtp.eu.mailgun.org` (EU)
+   - Port: `587` (STARTTLS)
+   - Username and password: the Mailgun SMTP credentials for the verified domain
+   - Sender email: an address on that verified domain (for example, `no-reply@your-domain`)
+   - Sender name: `ECOTRACK`
+4. Save the settings and test password recovery with an address outside your Supabase organization.
+   If sending fails, check Supabase **Authentication Logs** and Mailgun's sending logs for the
+   SMTP rejection or domain status.
+
+See the [Supabase custom SMTP guide](https://supabase.com/docs/guides/auth/auth-smtp) and
+[Mailgun SMTP guide](https://documentation.mailgun.com/docs/mailgun/user-manual/sending-messages/send-smtp).
+
 ### 5. Run the dev server
 
 ```bash

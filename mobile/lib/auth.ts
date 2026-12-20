@@ -1,4 +1,9 @@
+import * as Linking from "expo-linking";
 import { supabase } from "./supabase";
+
+export function getPasswordRecoveryRedirectUrl(): string {
+  return Linking.createURL("reset-password");
+}
 
 export function isPasswordRecoveryUrl(url: string): boolean {
   try {

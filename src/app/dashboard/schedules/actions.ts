@@ -138,6 +138,7 @@ export async function createSchedule(
   if (error) return { success: false, error: error.message };
 
   revalidatePath("/dashboard/schedules");
+  revalidatePath("/dashboard/routes");
   revalidatePath("/dashboard");
   return { success: true, schedule: await mapSavedSchedule(data) };
 }
@@ -163,6 +164,7 @@ export async function updateSchedule(
   if (error) return { success: false, error: error.message };
 
   revalidatePath("/dashboard/schedules");
+  revalidatePath("/dashboard/routes");
   revalidatePath("/dashboard");
   return { success: true, schedule: await mapSavedSchedule(data) };
 }
@@ -181,6 +183,7 @@ export async function archiveSchedule(id: string): Promise<ActionResult> {
   if (error) return { success: false, error: error.message };
 
   revalidatePath("/dashboard/schedules");
+  revalidatePath("/dashboard/routes");
   revalidatePath("/dashboard");
   return { success: true };
 }

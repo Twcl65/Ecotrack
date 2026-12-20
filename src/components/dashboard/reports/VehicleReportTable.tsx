@@ -87,7 +87,7 @@ export default function VehicleReportTable({
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ vehicle, completedSchedules, actualDistanceKm }) => (
+            {rows.map(({ vehicle, assignedDriver, completedSchedules, actualDistanceKm }) => (
               <tr
                 key={vehicle.id}
                 className="border-b border-gray-100 align-top last:border-0 hover:bg-gray-50/60"
@@ -105,7 +105,7 @@ export default function VehicleReportTable({
                   <span className="text-gray-500">{vehicle.model}</span>
                 </td>
                 <td className="break-words px-2 py-3 text-gray-700">
-                  {vehicle.assignedDriver || "—"}
+                  {assignedDriver || "—"}
                 </td>
                 <td className="px-2 py-3 tabular-nums text-gray-800">
                   {completedSchedules}
@@ -161,7 +161,7 @@ export default function VehicleReportTable({
       </div>
 
       <div className="grid gap-3 p-3 xl:hidden">
-        {rows.map(({ vehicle, completedSchedules, actualDistanceKm }) => (
+        {rows.map(({ vehicle, assignedDriver, completedSchedules, actualDistanceKm }) => (
           <article
             key={vehicle.id}
             className="rounded-lg border border-gray-200 p-3"
@@ -182,7 +182,7 @@ export default function VehicleReportTable({
             </div>
             <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-gray-100 pt-3 text-xs">
               <ReportValue label="Assigned driver">
-                {vehicle.assignedDriver || "—"}
+                {assignedDriver || "—"}
               </ReportValue>
               <ReportValue label="Completed">
                 {completedSchedules}

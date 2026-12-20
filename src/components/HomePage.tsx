@@ -6,6 +6,7 @@ import HeroSection from "./HeroSection";
 import StatsSection from "./StatsSection";
 import FeatureCards from "./FeatureCards";
 import LoginModal from "./LoginModal";
+import RegisterModal from "./RegisterModal";
 import type { FeatureCard, LandingMetrics } from "@/types/database";
 
 type HomePageProps = {
@@ -14,13 +15,15 @@ type HomePageProps = {
 };
 
 export default function HomePage({ metrics, features }: HomePageProps) {
-  const [loginOpen, setLoginOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<"login" | "register" | null>(
+    null
+  );
 
   return (
     <>
       <Navbar
-        onLoginClick={() => setLoginOpen(true)}
-        onRegisterClick={() => setLoginOpen(true)}
+        onLoginClick={() => setAuthModalMode("login")}
+        onRegisterClick={() => setAuthModalMode("register")}
       />
       <main>
         <HeroSection />
@@ -53,7 +56,16 @@ export default function HomePage({ metrics, features }: HomePageProps) {
         </section>
       </main>
 
-      <LoginModal isOpen={loginOpen} onClose={() => setLoginOpen(false)} />
+      {authModalMode === "login" && (
+        <LoginModal isOpen onClose={() => setAuthModalMode(null)} />
+      )}
+      {authModalMode === "register" && (
+        <RegisterModal
+          isOpen
+          onClose={() => setAuthModalMode(null)}
+          onLogin={() => setAuthModalMode("login")}
+        />
+      )}
 
       <footer className="border-t border-gray-100 bg-gray-50 py-6 text-center text-sm text-gray-500">
         © {new Date().getFullYear()} ECOTRACK — Cleaner Jasaan, Greener Tomorrow

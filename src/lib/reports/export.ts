@@ -198,12 +198,12 @@ function getReportTable(report: GeneratedReport, data: ReportExportData): Export
           "Maintenance type",
         ],
         rows: vehicleRows.map(
-          ({ vehicle, completedSchedules, actualDistanceKm }) => [
+          ({ vehicle, assignedDriver, completedSchedules, actualDistanceKm }) => [
             vehicle.vehicleCode,
             vehicle.plateNumber,
             vehicle.vehicleType,
             vehicle.model,
-            vehicle.assignedDriver || "—",
+            assignedDriver || "—",
             vehicle.status,
             String(completedSchedules),
             actualDistanceKm.toFixed(1),

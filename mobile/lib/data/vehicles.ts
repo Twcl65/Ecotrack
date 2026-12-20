@@ -76,51 +76,22 @@ export async function fetchAssignedVehicle(
     ) ??
     completedToday[completedToday.length - 1];
 
-  if (scheduledVehicle?.vehicle_id) {
-    const { data: vehicle, error } = await supabase
-      .from("vehicles")
-      .select(
-        "id, vehicle_code, plate_number, vehicle_type, model, current_odometer_km, last_maintenance_date, last_maintenance_odometer_km, next_maintenance_date, next_maintenance_odometer_km, maintenance_type"
-      )
-      .eq("id", scheduledVehicle.vehicle_id)
-      .eq("status", "active")
-      .maybeSingle();
+  if (!scheduledVehicle?.vehicle_id) return null;
 
-    if (error) {
-      throw new Error(`Could not load your scheduled vehicle: ${error.message}`);
-    }
-
-    if (vehicle) {
-      return mapDriverVehicle(vehicle);
-    }
-  }
-
-  const { data, error } = await supabase
+  const { data: vehicle, error } = await supabase
     .from("vehicles")
     .select(
-      "id, vehicle_code, plate_number, vehicle_type, model, assigned_driver, current_odometer_km, last_maintenance_date, last_maintenance_odometer_km, next_maintenance_date, next_maintenance_odometer_km, maintenance_type"
+      "id, vehicle_code, plate_number, vehicle_type, model, current_odometer_km, last_maintenance_date, last_maintenance_odometer_km, next_maintenance_date, next_maintenance_odometer_km, maintenance_type"
     )
+    .eq("id", scheduledVehicle.vehicle_id)
     .eq("status", "active")
-    .limit(2);
+    .maybeSingle();
 
   if (error) {
-    throw new Error(`Could not load your assigned vehicle: ${error.message}`);
-  }
-  const normalize = (value: string | null) =>
-    (value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
-  const row = (data ?? []).find(
-    (vehicle) => normalize(vehicle.assigned_driver) === normalize(driverName)
-  );
-  const assignedCount = (data ?? []).filter(
-    (vehicle) => normalize(vehicle.assigned_driver) === normalize(driverName)
-  ).length;
-  if (assignedCount > 1) {
-    throw new Error("More than one active vehicle is assigned to you. Contact an administrator.");
+    throw new Error(`Could not load your scheduled vehicle: ${error.message}`);
   }
 
-  if (!row) return null;
-
-  return mapDriverVehicle(row);
+  return vehicle ? mapDriverVehicle(vehicle) : null;
 }
 
 function mapDriverVehicle(row: {

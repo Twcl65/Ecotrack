@@ -5,6 +5,7 @@ import type { Vehicle } from "@/types/vehicles";
 
 export type VehicleReportRow = {
   vehicle: Vehicle;
+  assignedDriver: string | null;
   completedSchedules: number;
   actualDistanceKm: number;
 };
@@ -18,8 +19,30 @@ export function getVehicleReportRows(
     string,
     { completedSchedules: number; actualDistanceKm: number }
   >();
+  const driverByVehicle = new Map<string, { date: string; driver: string }>();
 
   schedules.forEach((schedule) => {
+    if (
+      !schedule.archivedAt &&
+      schedule.vehicleId &&
+      schedule.date >= filters.fromDate &&
+      schedule.date <= filters.toDate &&
+      (filters.barangay === "all" ||
+        parseScheduleBarangays(schedule.barangay).includes(filters.barangay)) &&
+      schedule.status !== "canceled" &&
+      schedule.status !== "no_collection" &&
+      schedule.status !== "maintenance" &&
+      schedule.driver?.trim()
+    ) {
+      const current = driverByVehicle.get(schedule.vehicleId);
+      if (!current || schedule.date > current.date) {
+        driverByVehicle.set(schedule.vehicleId, {
+          date: schedule.date,
+          driver: schedule.driver.trim(),
+        });
+      }
+    }
+
     if (
       schedule.archivedAt ||
       schedule.status !== "completed" ||
@@ -46,6 +69,7 @@ export function getVehicleReportRows(
       const usage = usageByVehicle.get(vehicle.id);
       return {
         vehicle,
+        assignedDriver: driverByVehicle.get(vehicle.id)?.driver ?? null,
         completedSchedules: usage?.completedSchedules ?? 0,
         actualDistanceKm: usage?.actualDistanceKm ?? 0,
       };

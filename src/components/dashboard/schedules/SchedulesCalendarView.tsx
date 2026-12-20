@@ -164,7 +164,7 @@ export default function SchedulesCalendarView({ schedules, holidayDates }: Props
         {LEGEND_STATUSES.map((status) => (
           <div key={status} className="flex items-center gap-1.5">
             <span
-              className="h-1 w-6 rounded-full"
+              className="h-2 w-2 rounded-full"
               style={{ backgroundColor: SCHEDULE_STATUS_CONFIG[status].dotColor }}
             />
             <span className="text-xs text-gray-600">

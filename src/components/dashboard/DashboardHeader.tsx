@@ -19,6 +19,7 @@ const TITLES: Record<string, string> = {
   "/dashboard/collection": "Collection Monitoring",
   "/dashboard/routes": "Route Management",
   "/dashboard/vehicles": "Manage Vehicles",
+    "/dashboard/segregated-collection": "Segregated Collection",
   "/dashboard/profile": "Account Profile",
   "/dashboard/settings": "Settings",
 };
