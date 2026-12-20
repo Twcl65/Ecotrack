@@ -103,7 +103,7 @@ export default function ComplaintScreen() {
     }
 
     setModalVisible(false);
-    Alert.alert("Submitted", "Your complaint has been sent to the LGU team.");
+    Alert.alert("Submitted", "Your complaint has been sent to the MENRO team.");
     if (result.complaint) {
       setComplaints((prev) => [result.complaint!, ...prev]);
     } else {

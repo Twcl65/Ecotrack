@@ -70,7 +70,7 @@ export default function ComplaintFormModal({
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.overlay}>
         <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
           style={styles.sheetWrap}
         >
           <View style={styles.sheet}>
@@ -81,7 +81,11 @@ export default function ComplaintFormModal({
               </Pressable>
             </View>
 
-            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.form}>
+            <ScrollView
+              style={styles.formScroll}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.form}
+            >
               <AppSelect
                 label="Complaint Type"
                 value={complaintType}
@@ -147,8 +151,9 @@ function createStyles(colors: ThemeColors) {
     backgroundColor: "rgba(0,0,0,0.45)",
     justifyContent: "flex-end",
   },
-  sheetWrap: { maxHeight: "92%" },
+  sheetWrap: { width: "100%", maxHeight: "92%" },
   sheet: {
+    maxHeight: "100%",
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.lg,
     borderTopRightRadius: radius.lg,
@@ -172,6 +177,7 @@ function createStyles(colors: ThemeColors) {
     padding: spacing.md,
     gap: spacing.md,
   },
+  formScroll: { flexShrink: 1 },
   field: { gap: spacing.sm },
   loadingField: { gap: spacing.sm },
   label: {

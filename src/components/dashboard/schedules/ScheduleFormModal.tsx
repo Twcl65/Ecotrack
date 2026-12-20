@@ -380,29 +380,41 @@ export default function ScheduleFormModal({
             </Field>
 
             <Field label="Status">
-              <div className="relative">
-                <select
-                  required
-                  value={form.status}
-                  onChange={(e) =>
-                    setField("status", e.target.value as ScheduleStatus)
-                  }
-                  className={`${selectClass} pl-8`}
-                >
-                  {STATUS_OPTIONS.map((s) => (
-                    <option key={s} value={s}>
-                      {SCHEDULE_STATUS_CONFIG[s].label}
-                    </option>
-                  ))}
-                </select>
-                <span
-                  className="absolute left-3 top-1/2 h-2.5 w-2.5 -translate-y-1/2 rounded-full"
-                  style={{
-                    backgroundColor: SCHEDULE_STATUS_CONFIG[form.status].dotColor,
-                  }}
-                />
-                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-              </div>
+              {mode === "edit" ? (
+                <div className={`${selectClass} flex items-center gap-2 bg-gray-50 pl-3`}>
+                  <span
+                    className="h-2.5 w-2.5 rounded-full"
+                    style={{
+                      backgroundColor: SCHEDULE_STATUS_CONFIG[form.status].dotColor,
+                    }}
+                  />
+                  {SCHEDULE_STATUS_CONFIG[form.status].label}
+                </div>
+              ) : (
+                <div className="relative">
+                  <select
+                    required
+                    value={form.status}
+                    onChange={(e) =>
+                      setField("status", e.target.value as ScheduleStatus)
+                    }
+                    className={`${selectClass} pl-8`}
+                  >
+                    {STATUS_OPTIONS.map((s) => (
+                      <option key={s} value={s}>
+                        {SCHEDULE_STATUS_CONFIG[s].label}
+                      </option>
+                    ))}
+                  </select>
+                  <span
+                    className="absolute left-3 top-1/2 h-2.5 w-2.5 -translate-y-1/2 rounded-full"
+                    style={{
+                      backgroundColor: SCHEDULE_STATUS_CONFIG[form.status].dotColor,
+                    }}
+                  />
+                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                </div>
+              )}
             </Field>
           </div>
 

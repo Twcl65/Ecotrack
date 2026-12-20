@@ -72,7 +72,7 @@ export default function CollectionMonitoringFilters({
         ))}
       </select>
 
-      <div className="relative ml-auto flex items-center gap-2">
+      <div className="relative flex items-center gap-2">
         <CalendarDays className="pointer-events-none absolute left-3 h-4 w-4 text-gray-400" />
         <input
           type="date"

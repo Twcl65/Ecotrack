@@ -5,6 +5,8 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -111,9 +113,16 @@ export default function ProfileScreen() {
       : null;
 
   return (
-    <View style={styles.screen}>
+    <KeyboardAvoidingView
+      style={styles.screen}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
       <AppHeader title="Profile" showBack showBell={false} />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        style={styles.flex}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
         <View style={styles.avatarWrap}>
           <Pressable
             accessibilityRole={editing ? "button" : undefined}
@@ -213,7 +222,7 @@ export default function ProfileScreen() {
           administrator if you need help resetting your account.
         </Text>
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -252,6 +261,7 @@ function ProfileField({
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
+    flex: { flex: 1 },
     content: { padding: spacing.md, gap: spacing.lg, paddingBottom: spacing.xl },
     avatarWrap: { alignItems: "center", gap: spacing.sm },
     avatar: {

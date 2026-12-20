@@ -6,10 +6,8 @@ import {
   ChevronDown,
   Clock,
   Fingerprint,
-  Pencil,
   Shield,
   UserRound,
-  UserRoundMinus,
   X,
 } from "lucide-react";
 import { useState } from "react";
@@ -32,8 +30,6 @@ type Props = {
   user: SystemUser | null;
   open: boolean;
   onClose: () => void;
-  onEdit: (user: SystemUser) => void;
-  onDeactivate: (user: SystemUser) => void;
   onUpdated: (user: SystemUser) => void;
 };
 
@@ -41,8 +37,6 @@ export default function UserDetailsModal({
   user,
   open,
   onClose,
-  onEdit,
-  onDeactivate,
   onUpdated,
 }: Props) {
   const [statusLoading, setStatusLoading] = useState(false);
@@ -202,35 +196,6 @@ export default function UserDetailsModal({
           </div>
         </div>
 
-        <div className="flex gap-2 border-t border-gray-100 px-5 py-4">
-          {!user.archivedAt ? (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onEdit(user);
-                }}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-eco-primary px-4 py-2 text-sm font-semibold text-eco-primary hover:bg-eco-light"
-              >
-                <Pencil className="h-4 w-4" />
-                Edit User
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onDeactivate(user);
-                }}
-                disabled={user.status === "inactive"}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-red-500 px-4 py-2 text-sm font-semibold text-red-500 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <UserRoundMinus className="h-4 w-4" />
-                Deactivate User
-              </button>
-            </>
-          ) : null}
-        </div>
       </div>
     </div>
   );

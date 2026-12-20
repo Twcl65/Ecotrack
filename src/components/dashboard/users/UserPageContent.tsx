@@ -129,8 +129,6 @@ export default function UserPageContent({ initialUsers }: Props) {
         user={viewing}
         open={!!viewing}
         onClose={() => setViewing(null)}
-        onEdit={openEdit}
-        onDeactivate={setDeactivating}
         onUpdated={handleUpdated}
       />
 

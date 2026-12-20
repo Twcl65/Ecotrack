@@ -3,6 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -113,9 +115,16 @@ export default function FeedbackFormContent() {
   }
 
   return (
-    <View style={styles.screen}>
+    <KeyboardAvoidingView
+      style={styles.screen}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
       <AppHeader title="Send Feedback" showBack showBell={false} />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        style={styles.flex}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
         <View style={styles.heading}>
           <Ionicons name="chatbox-ellipses-outline" size={26} color={colors.primary} />
           <View style={styles.headingText}>
@@ -270,13 +279,14 @@ export default function FeedbackFormContent() {
           </>
         )}
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
+    flex: { flex: 1 },
     content: { padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.sm },
     formCard: {
       padding: spacing.md,
