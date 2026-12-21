@@ -4,7 +4,9 @@ import { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -52,6 +54,7 @@ export default function ResidentComplaintDetailScreen() {
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [expandedAttachment, setExpandedAttachment] = useState(false);
 
   const load = useCallback(async () => {
     if (!residentId) return;
@@ -149,7 +152,21 @@ export default function ResidentComplaintDetailScreen() {
                 styles={styles}
               />
               {complaint.attachmentUrl ? (
-                <InfoRow label="Attachment" value={complaint.attachmentUrl} styles={styles} />
+                <View style={styles.attachment}>
+                  <Text style={styles.infoLabel}>Attachment</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Expand complaint photo"
+                    onPress={() => setExpandedAttachment(true)}
+                  >
+                    <Image
+                      source={{ uri: complaint.attachmentUrl }}
+                      style={styles.attachmentImage}
+                      alt="Complaint photo"
+                      accessibilityLabel="Complaint photo"
+                    />
+                  </Pressable>
+                </View>
               ) : null}
             </View>
 
@@ -211,6 +228,29 @@ export default function ResidentComplaintDetailScreen() {
           )}
         </KeyboardAvoidingView>
       )}
+      <Modal
+        visible={expandedAttachment}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setExpandedAttachment(false)}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close expanded complaint photo"
+          style={styles.expandedBackdrop}
+          onPress={() => setExpandedAttachment(false)}
+        >
+          {complaint?.attachmentUrl ? (
+            <Image
+              source={{ uri: complaint.attachmentUrl }}
+              style={styles.expandedImage}
+              resizeMode="contain"
+              alt="Expanded complaint photo"
+              accessibilityLabel="Expanded complaint photo"
+            />
+          ) : null}
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -253,6 +293,24 @@ function createStyles(colors: ThemeColors) {
     infoRow: { gap: 2 },
     infoLabel: { color: colors.textMuted, fontSize: fontSize.xs, fontWeight: "700" },
     infoValue: { color: colors.text, fontSize: fontSize.sm },
+    attachment: { gap: spacing.sm },
+    attachmentImage: {
+      width: "100%",
+      height: 220,
+      borderRadius: radius.md,
+      backgroundColor: colors.background,
+    },
+    expandedBackdrop: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: "rgba(0,0,0,0.92)",
+      padding: spacing.md,
+    },
+    expandedImage: {
+      width: "100%",
+      height: "85%",
+    },
     sectionTitle: { color: colors.text, fontSize: fontSize.md, fontWeight: "800" },
     emptyThread: {
       color: colors.textMuted,

@@ -1,7 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
+  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -23,6 +26,7 @@ export type ComplaintFormValues = {
   complaintType: string;
   barangay: string;
   description: string;
+  attachmentUri: string | null;
 };
 
 type Props = {
@@ -45,13 +49,16 @@ export default function ComplaintFormModal({
   const [complaintType, setComplaintType] = useState(COMPLAINT_TYPES[0]);
   const [barangay, setBarangay] = useState("");
   const [description, setDescription] = useState("");
+  const [attachmentUri, setAttachmentUri] = useState<string | null>(null);
 
   useEffect(() => {
     if (!visible) return;
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setComplaintType(COMPLAINT_TYPES[0]);
     setDescription("");
     setBarangay("");
+    setAttachmentUri(null);
     setBarangaysLoading(true);
 
     fetchBarangayNames()
@@ -63,7 +70,26 @@ export default function ComplaintFormModal({
   }, [visible]);
 
   function handleSubmit() {
-    onSubmit({ complaintType, barangay, description });
+    onSubmit({ complaintType, barangay, description, attachmentUri });
+  }
+
+  async function choosePhoto() {
+    const permission =
+      await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert(
+        "Photo access required",
+        "Allow photo access to attach an image to your complaint."
+      );
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsEditing: true,
+      quality: 0.8,
+    });
+    if (!result.canceled) setAttachmentUri(result.assets[0].uri);
   }
 
   return (
@@ -125,10 +151,35 @@ export default function ComplaintFormModal({
                 />
               </View>
 
-              <View style={styles.upload}>
-                <Ionicons name="camera-outline" size={22} color={colors.primary} />
-                <Text style={styles.uploadText}>Upload Photo (Optional)</Text>
-              </View>
+              <Pressable
+                onPress={() => void choosePhoto()}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  attachmentUri ? "Change complaint photo" : "Upload complaint photo"
+                }
+                style={styles.upload}
+              >
+                {attachmentUri ? (
+                  <>
+                    <Image
+                      source={{ uri: attachmentUri }}
+                      style={styles.uploadPreview}
+                      alt="Selected complaint photo"
+                      accessibilityLabel="Selected complaint photo"
+                    />
+                    <Text style={styles.uploadText}>Change Photo</Text>
+                  </>
+                ) : (
+                  <>
+                    <Ionicons
+                      name="camera-outline"
+                      size={22}
+                      color={colors.primary}
+                    />
+                    <Text style={styles.uploadText}>Upload Photo (Optional)</Text>
+                  </>
+                )}
+              </Pressable>
 
               <AppButton
                 label="Submit Complaint"
@@ -211,7 +262,7 @@ function createStyles(colors: ThemeColors) {
     color: colors.text,
   },
   upload: {
-    flexDirection: "row",
+    flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
     gap: spacing.sm,
@@ -221,6 +272,11 @@ function createStyles(colors: ThemeColors) {
     borderRadius: radius.md,
     paddingVertical: spacing.lg,
     backgroundColor: colors.background,
+  },
+  uploadPreview: {
+    width: "100%",
+    height: 180,
+    borderRadius: radius.md,
   },
   uploadText: {
     color: colors.primary,

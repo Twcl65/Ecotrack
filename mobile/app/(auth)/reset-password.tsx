@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -19,38 +19,58 @@ import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 function getRecoveryErrorMessage(message: string) {
   return /user is banned/i.test(message)
-    ? "This account is inactive. Ask an administrator to reactivate it in User Management, then request a new reset code."
+    ? "This account is inactive. Ask an administrator to reactivate it in User Management, then request a new reset link."
     : message;
 }
 
 export default function ResetPasswordScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { email: emailParam } = useLocalSearchParams<{
+  const { email: emailParam, sentAt: sentAtParam } = useLocalSearchParams<{
     email?: string | string[];
+    sentAt?: string | string[];
   }>();
   const routeEmail = Array.isArray(emailParam) ? emailParam[0] ?? "" : emailParam ?? "";
+  const hasSentResetLink = Array.isArray(sentAtParam)
+    ? Boolean(sentAtParam[0])
+    : Boolean(sentAtParam);
   const { passwordRecovery } = useAuth();
   const [email, setEmail] = useState(routeEmail);
-  const [otp, setOtp] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [resending, setResending] = useState(false);
+  const [sendingLink, setSendingLink] = useState(false);
   const [completed, setCompleted] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(() =>
+    hasSentResetLink
+      ? "Please check your Gmail for the password recovery link."
+      : null
+  );
+  const [resendSeconds, setResendSeconds] = useState(() => {
+    const sentAtValue = Number(
+      Array.isArray(sentAtParam) ? sentAtParam[0] : sentAtParam
+    );
+    if (!Number.isFinite(sentAtValue)) return 0;
+    const elapsedSeconds = Math.floor((Date.now() - sentAtValue) / 1000);
+    return Math.min(300, Math.max(0, 300 - elapsedSeconds));
+  });
 
   const hasVerifiedLink = passwordRecovery.status === "ready";
 
+  useEffect(() => {
+    if (resendSeconds <= 0) return;
+    const timer = setInterval(() => {
+      setResendSeconds((seconds) => Math.max(0, seconds - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendSeconds]);
+
   async function handleUpdatePassword() {
-    const accountEmail = email.trim().toLowerCase();
-    if (!hasVerifiedLink && !accountEmail) {
-      setError("Enter the email address where you received the code.");
-      return;
-    }
-    if (!hasVerifiedLink && !/^\d{6,8}$/.test(otp)) {
-      setError("Enter the 6- or 8-digit code from your email.");
+    if (!hasVerifiedLink) {
+      setError("Open the password reset link from your email before continuing.");
       return;
     }
     if (password.length < 6) {
@@ -70,18 +90,6 @@ export default function ResetPasswordScreen() {
     setError(null);
     setNotice(null);
     try {
-      if (!hasVerifiedLink) {
-        const { error: verifyError } = await supabase.auth.verifyOtp({
-          email: accountEmail,
-          token: otp,
-          type: "recovery",
-        });
-        if (verifyError) {
-          setError(getRecoveryErrorMessage(verifyError.message));
-          return;
-        }
-      }
-
       const { error: updateError } = await supabase.auth.updateUser({ password });
       if (updateError) {
         setError(getRecoveryErrorMessage(updateError.message));
@@ -99,10 +107,11 @@ export default function ResetPasswordScreen() {
     }
   }
 
-  async function handleResendCode() {
+  async function handleSendResetLink() {
+    if (resendSeconds > 0) return;
     const accountEmail = email.trim().toLowerCase();
     if (!accountEmail) {
-      setError("Enter your account email before requesting a new code.");
+      setError("Enter your account email before requesting a reset link.");
       return;
     }
     if (!isSupabaseConfigured) {
@@ -110,29 +119,30 @@ export default function ResetPasswordScreen() {
       return;
     }
 
-    setResending(true);
+    setSendingLink(true);
     setError(null);
     setNotice(null);
     try {
-      const { error: resendError } =
+      const { error: resetError } =
         await supabase.auth.resetPasswordForEmail(accountEmail, {
           redirectTo: getPasswordRecoveryRedirectUrl(),
         });
-      if (resendError) {
-        setError(resendError.message);
+      if (resetError) {
+        setError(resetError.message);
       } else {
+        setResendSeconds(300);
         setNotice(
-          "If an account matches that email, a new verification code will be sent."
+          "Please check your Gmail for the password recovery link."
         );
       }
     } catch (resendError) {
       setError(
         resendError instanceof Error
           ? resendError.message
-          : "Could not send a new verification code."
+          : "Could not send a password reset link."
       );
     } finally {
-      setResending(false);
+      setSendingLink(false);
     }
   }
 
@@ -172,43 +182,54 @@ export default function ResetPasswordScreen() {
             </>
           ) : passwordRecovery.status === "processing" ? (
             <Text style={styles.subtitle}>Verifying your recovery link…</Text>
+          ) : !hasVerifiedLink ? (
+            <View style={styles.form}>
+              <Text style={styles.subtitle}>
+                Open the secure password reset link sent to your email to choose a new password.
+              </Text>
+              <AppInput
+                label="Account email"
+                icon="mail-outline"
+                placeholder="you@email.com"
+                autoCapitalize="none"
+                keyboardType="email-address"
+                autoComplete="email"
+                value={email}
+                onChangeText={setEmail}
+              />
+              {recoveryError && !notice ? (
+                <Text style={styles.error}>{recoveryError}</Text>
+              ) : null}
+              {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+              <AppButton
+                label={
+                  resendSeconds > 0
+                    ? `Resend another recovery reset link in ${Math.floor(
+                        resendSeconds / 60
+                      )}:${String(resendSeconds % 60).padStart(2, "0")}`
+                    : "Resend another recovery reset link"
+                }
+                onPress={handleSendResetLink}
+                loading={sendingLink}
+                disabled={resendSeconds > 0}
+                variant="outline"
+              />
+            </View>
           ) : (
             <View style={styles.form}>
               <Text style={styles.subtitle}>
-                Enter the one-time code sent to your email and choose a new password.
+                Choose a new password for your account.
               </Text>
-              {!hasVerifiedLink && (
-                <>
-                  <AppInput
-                    label="Account email"
-                    icon="mail-outline"
-                    placeholder="you@email.com"
-                    autoCapitalize="none"
-                    keyboardType="email-address"
-                    autoComplete="email"
-                    value={email}
-                    onChangeText={setEmail}
-                  />
-                  <AppInput
-                    label="Email verification code"
-                    icon="key-outline"
-                    placeholder="6- or 8-digit code"
-                    autoCapitalize="none"
-                    keyboardType="number-pad"
-                    maxLength={8}
-                    autoComplete="one-time-code"
-                    value={otp}
-                    onChangeText={(value) =>
-                      setOtp(value.replace(/\D/g, "").slice(0, 8))
-                    }
-                  />
-                </>
-              )}
               <AppInput
                 label="New password"
                 icon="lock-closed-outline"
                 placeholder="At least 6 characters"
-                secureTextEntry
+                secureTextEntry={!showPassword}
+                rightIcon={showPassword ? "eye-off-outline" : "eye-outline"}
+                rightIconAccessibilityLabel={
+                  showPassword ? "Hide password" : "Show password"
+                }
+                onRightIconPress={() => setShowPassword((visible) => !visible)}
                 autoCapitalize="none"
                 autoComplete="new-password"
                 value={password}
@@ -218,7 +239,18 @@ export default function ResetPasswordScreen() {
                 label="Confirm new password"
                 icon="lock-closed-outline"
                 placeholder="Confirm your new password"
-                secureTextEntry
+                secureTextEntry={!showConfirmPassword}
+                rightIcon={
+                  showConfirmPassword ? "eye-off-outline" : "eye-outline"
+                }
+                rightIconAccessibilityLabel={
+                  showConfirmPassword
+                    ? "Hide confirm password"
+                    : "Show confirm password"
+                }
+                onRightIconPress={() =>
+                  setShowConfirmPassword((visible) => !visible)
+                }
                 autoCapitalize="none"
                 autoComplete="new-password"
                 value={confirmPassword}
@@ -227,20 +259,11 @@ export default function ResetPasswordScreen() {
               {error || recoveryError ? (
                 <Text style={styles.error}>{error ?? recoveryError}</Text>
               ) : null}
-              {notice ? <Text style={styles.notice}>{notice}</Text> : null}
               <AppButton
-                label="Verify code and update password"
+                label="Update password"
                 onPress={handleUpdatePassword}
                 loading={loading}
               />
-              {!hasVerifiedLink ? (
-                <AppButton
-                  label="Send a new code"
-                  onPress={handleResendCode}
-                  loading={resending}
-                  variant="outline"
-                />
-              ) : null}
             </View>
           )}
         </View>

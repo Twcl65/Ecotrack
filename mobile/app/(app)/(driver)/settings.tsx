@@ -1,13 +1,92 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useMemo } from "react";
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from "react-native";
 import AppHeader from "@/components/AppHeader";
+import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
+import {
+  getPushNotificationsEnabled,
+  registerPushToken,
+  setPushNotificationsEnabled,
+  unregisterPushToken,
+} from "@/lib/pushNotifications";
 import { fontSize, radius, spacing, type ThemeColors } from "@/constants/theme";
 
 export default function DriverSettingsScreen() {
   const { mode, setMode, colors } = useTheme();
+  const { session, profile } = useAuth();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const [pushEnabled, setPushEnabled] = useState(true);
+  const [pushLoading, setPushLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    void getPushNotificationsEnabled()
+      .then((enabled) => {
+        if (active) setPushEnabled(enabled);
+      })
+      .catch((error) => {
+        console.warn(
+          "Could not load push notification preference:",
+          error instanceof Error ? error.message : error
+        );
+      })
+      .finally(() => {
+        if (active) setPushLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function togglePushNotifications(enabled: boolean) {
+    if (!session?.user || !profile) {
+      Alert.alert("Sign in required", "Sign in to manage push notifications.");
+      return;
+    }
+
+    setPushLoading(true);
+    try {
+      await setPushNotificationsEnabled(enabled);
+      if (enabled) {
+        const result = await registerPushToken(session.user.id, profile.role);
+        if (result.error) {
+          await setPushNotificationsEnabled(false);
+          setPushEnabled(false);
+          Alert.alert("Push notifications unavailable", result.error);
+          return;
+        }
+      } else {
+        await unregisterPushToken(session.user.id);
+      }
+      setPushEnabled(enabled);
+    } catch (error) {
+      try {
+        await setPushNotificationsEnabled(pushEnabled);
+      } catch (restoreError) {
+        console.warn(
+          "Could not restore push notification preference:",
+          restoreError instanceof Error ? restoreError.message : restoreError
+        );
+      }
+      setPushEnabled(pushEnabled);
+      Alert.alert(
+        "Could not update push notifications",
+        error instanceof Error ? error.message : "Please try again."
+      );
+    } finally {
+      setPushLoading(false);
+    }
+  }
 
   return (
     <View style={styles.screen}>
@@ -15,9 +94,23 @@ export default function DriverSettingsScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.group}>
           <SettingsRow label="Language" value="English" />
-          <ToggleRow label="Push Notifications" defaultOn colors={colors} />
-          <ToggleRow label="Data Saver" defaultOn={false} colors={colors} />
-          <ToggleRow label="Auto Sync" defaultOn colors={colors} />
+          <View style={styles.row}>
+            <Text style={[styles.rowLabel, { flex: 1 }]}>
+              Push Notifications
+            </Text>
+            {pushLoading ? (
+              <ActivityIndicator color={colors.primary} />
+            ) : (
+              <Switch
+                value={pushEnabled}
+                onValueChange={(enabled) =>
+                  void togglePushNotifications(enabled)
+                }
+                trackColor={{ false: colors.border, true: colors.primaryLight }}
+                thumbColor={pushEnabled ? colors.primary : colors.textMuted}
+              />
+            )}
+          </View>
         </View>
 
         <Text style={styles.sectionTitle}>Appearance</Text>
@@ -39,8 +132,8 @@ export default function DriverSettingsScreen() {
         </View>
 
         <View style={styles.group}>
-          <SettingsRow label="App Version" value="1.0.0" showChevron={false} />
-          <SettingsRow label="Latest Update" value="April 20, 2024" showChevron={false} />
+          <SettingsRow label="App Version" value="2.0" showChevron={false} />
+          <SettingsRow label="Latest Update" value="December 22, 2026" showChevron={false} />
         </View>
       </ScrollView>
     </View>
@@ -68,29 +161,6 @@ function SettingsRow({
       {showChevron ? (
         <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
       ) : null}
-    </View>
-  );
-}
-
-function ToggleRow({
-  label,
-  defaultOn,
-  colors,
-}: {
-  label: string;
-  defaultOn: boolean;
-  colors: ThemeColors;
-}) {
-  const styles = useMemo(() => createRowStyles(colors), [colors]);
-
-  return (
-    <View style={styles.row}>
-      <Text style={[styles.rowLabel, { flex: 1 }]}>{label}</Text>
-      <Switch
-        value={defaultOn}
-        trackColor={{ false: colors.border, true: colors.primaryLight }}
-        thumbColor={defaultOn ? colors.primary : colors.textMuted}
-      />
     </View>
   );
 }
@@ -164,6 +234,19 @@ function createStyles(colors: ThemeColors) {
       color: colors.text,
     },
     themeRow: { gap: spacing.sm },
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      padding: spacing.md,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      gap: spacing.sm,
+    },
+    rowLabel: {
+      fontSize: fontSize.md,
+      fontWeight: "600",
+      color: colors.text,
+    },
   });
 }
 

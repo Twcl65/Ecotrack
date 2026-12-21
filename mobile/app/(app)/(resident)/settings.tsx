@@ -1,13 +1,92 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useMemo } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from "react-native";
 import AppHeader from "@/components/AppHeader";
+import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
+import {
+  getPushNotificationsEnabled,
+  registerPushToken,
+  setPushNotificationsEnabled,
+  unregisterPushToken,
+} from "@/lib/pushNotifications";
 import { fontSize, radius, spacing, type ThemeColors } from "@/constants/theme";
 
 export default function SettingsScreen() {
   const { mode, setMode, colors } = useTheme();
+  const { session, profile } = useAuth();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const [pushEnabled, setPushEnabled] = useState(true);
+  const [pushLoading, setPushLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    void getPushNotificationsEnabled()
+      .then((enabled) => {
+        if (active) setPushEnabled(enabled);
+      })
+      .catch((error) => {
+        console.warn(
+          "Could not load push notification preference:",
+          error instanceof Error ? error.message : error
+        );
+      })
+      .finally(() => {
+        if (active) setPushLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function togglePushNotifications(enabled: boolean) {
+    if (!session?.user || !profile) {
+      Alert.alert("Sign in required", "Sign in to manage push notifications.");
+      return;
+    }
+
+    setPushLoading(true);
+    try {
+      await setPushNotificationsEnabled(enabled);
+      if (enabled) {
+        const result = await registerPushToken(session.user.id, profile.role);
+        if (result.error) {
+          await setPushNotificationsEnabled(false);
+          setPushEnabled(false);
+          Alert.alert("Push notifications unavailable", result.error);
+          return;
+        }
+      } else {
+        await unregisterPushToken(session.user.id);
+      }
+      setPushEnabled(enabled);
+    } catch (error) {
+      try {
+        await setPushNotificationsEnabled(pushEnabled);
+      } catch (restoreError) {
+        console.warn(
+          "Could not restore push notification preference:",
+          restoreError instanceof Error ? restoreError.message : restoreError
+        );
+      }
+      setPushEnabled(pushEnabled);
+      Alert.alert(
+        "Could not update push notifications",
+        error instanceof Error ? error.message : "Please try again."
+      );
+    } finally {
+      setPushLoading(false);
+    }
+  }
 
   return (
     <View style={styles.screen}>
@@ -47,7 +126,47 @@ export default function SettingsScreen() {
             </Text>
           </View>
         </View>
+
+        <Text style={styles.sectionTitle}>Notifications</Text>
+        <View style={styles.settingsCard}>
+          <View style={styles.toggleRow}>
+            <View style={styles.toggleText}>
+              <Text style={styles.rowLabel}>Push Notifications</Text>
+              <Text style={styles.rowHint}>
+                Receive announcements and account updates.
+              </Text>
+            </View>
+            {pushLoading ? (
+              <ActivityIndicator color={colors.primary} />
+            ) : (
+              <Switch
+                value={pushEnabled}
+                onValueChange={(enabled) =>
+                  void togglePushNotifications(enabled)
+                }
+                trackColor={{ false: colors.border, true: colors.primaryLight }}
+                thumbColor={pushEnabled ? colors.primary : colors.textMuted}
+              />
+            )}
+          </View>
+        </View>
+
+        <View style={styles.settingsCard}>
+          <SettingsValue label="App Version" value="2.0" />
+          <SettingsValue label="Latest Update" value="December 22, 2026" />
+        </View>
       </ScrollView>
+    </View>
+  );
+}
+
+function SettingsValue({ label, value }: { label: string; value: string }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return (
+    <View style={styles.valueRow}>
+      <Text style={styles.rowLabel}>{label}</Text>
+      <Text style={styles.rowValue}>{value}</Text>
     </View>
   );
 }
@@ -141,6 +260,41 @@ function createStyles(colors: ThemeColors) {
       color: colors.textMuted,
       fontSize: fontSize.sm,
       lineHeight: 20,
+    },
+    settingsCard: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.lg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      overflow: "hidden",
+    },
+    toggleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.md,
+      padding: spacing.md,
+    },
+    toggleText: { flex: 1, gap: 2 },
+    rowLabel: {
+      color: colors.text,
+      fontSize: fontSize.md,
+      fontWeight: "600",
+    },
+    rowHint: {
+      color: colors.textMuted,
+      fontSize: fontSize.sm,
+    },
+    valueRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      gap: spacing.md,
+      padding: spacing.md,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    rowValue: {
+      color: colors.textMuted,
+      fontSize: fontSize.sm,
     },
   });
 }

@@ -2,7 +2,7 @@
 
 import { Eye, EyeOff, Lock, ShieldCheck, User, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import Logo from "./Logo";
 import { resolveLoginEmail } from "@/app/auth/actions";
 import { createClient } from "@/lib/supabase/client";
@@ -26,6 +26,16 @@ export default function LoginModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isForgotPassword, setIsForgotPassword] = useState(false);
+  const [resetLinkSent, setResetLinkSent] = useState(false);
+  const [resendSeconds, setResendSeconds] = useState(0);
+
+  useEffect(() => {
+    if (resendSeconds <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendSeconds((seconds) => Math.max(0, seconds - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendSeconds]);
 
   if (!isOpen) return null;
 
@@ -83,12 +93,8 @@ export default function LoginModal({
         return;
       }
 
-      try {
-        window.sessionStorage.setItem("ecotrack-password-reset-email", email);
-      } catch {
-        // The reset form also allows the email to be entered manually.
-      }
-      router.push("/reset-password");
+      setResetLinkSent(true);
+      setResendSeconds(300);
     } catch (resetError) {
       setError(
         resetError instanceof Error
@@ -138,7 +144,12 @@ export default function LoginModal({
                   id="username"
                   type="text"
                   value={username}
-                  onChange={(e) => setUsername(e.target.value)}
+                  onChange={(e) => {
+                    setUsername(e.target.value);
+                    setResetLinkSent(false);
+                    setResendSeconds(0);
+                    setError(null);
+                  }}
                   placeholder={isForgotPassword ? "Enter Email" : "Enter Email"}
                   required
                   className="w-full rounded-lg border border-gray-200 py-2.5 pl-4 pr-10 text-sm outline-none transition focus:border-eco-primary focus:ring-2 focus:ring-eco-primary/20"
@@ -189,6 +200,8 @@ export default function LoginModal({
                 type="button"
                 onClick={() => {
                   setIsForgotPassword(true);
+                  setResetLinkSent(false);
+                  setResendSeconds(0);
                   setError(null);
                 }}
                 className="text-sm font-medium text-eco-primary hover:underline"
@@ -202,9 +215,18 @@ export default function LoginModal({
                 {error}
               </p>
             )}
+            {isForgotPassword && resetLinkSent && (
+              <p
+                role="status"
+                className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700"
+              >
+                Please check your Gmail for the password recovery link. Open it to
+                choose a new password.
+              </p>
+            )}
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || (resetLinkSent && resendSeconds > 0)}
               className="w-full rounded-lg bg-eco-primary py-3 text-sm font-semibold text-white transition hover:bg-eco-dark disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading
@@ -212,7 +234,13 @@ export default function LoginModal({
                   ? "Sending..."
                   : "Logging in..."
                 : isForgotPassword
-                  ? "Send verification code"
+                  ? resetLinkSent
+                    ? resendSeconds > 0
+                      ? `Resend another recovery reset link in ${Math.floor(
+                          resendSeconds / 60
+                        )}:${String(resendSeconds % 60).padStart(2, "0")}`
+                      : "Resend another recovery reset link"
+                    : "Send reset link"
                   : "Login"}
             </button>
 
@@ -222,6 +250,8 @@ export default function LoginModal({
               type="button"
               onClick={() => {
                 setIsForgotPassword(false);
+                setResetLinkSent(false);
+                setResendSeconds(0);
                 setError(null);
               }}
               className="mt-4 text-sm text-gray-500 transition hover:text-eco-primary"

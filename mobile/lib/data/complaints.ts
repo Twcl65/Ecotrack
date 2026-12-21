@@ -34,6 +34,43 @@ export type ComplaintMessage = {
   createdAt: string;
 };
 
+const COMPLAINT_ATTACHMENT_BUCKET = "complaint-attachments";
+const MAX_ATTACHMENT_SIZE = 5 * 1024 * 1024;
+
+async function uploadComplaintAttachment(uri: string): Promise<string> {
+  const response = await fetch(uri);
+  if (!response.ok) throw new Error("Could not read the selected photo.");
+
+  const imageData = await response.arrayBuffer();
+  if (imageData.byteLength > MAX_ATTACHMENT_SIZE) {
+    throw new Error("Photo must be smaller than 5MB.");
+  }
+
+  const extension =
+    uri.split("?")[0].split(".").pop()?.toLowerCase() ?? "jpg";
+  const safeExtension = ["jpg", "jpeg", "png", "webp", "gif"].includes(
+    extension
+  )
+    ? extension
+    : "jpg";
+  const path = `mobile/${Date.now()}-${Math.random()
+    .toString(36)
+    .slice(2)}.${safeExtension}`;
+
+  const { error } = await supabase.storage
+    .from(COMPLAINT_ATTACHMENT_BUCKET)
+    .upload(path, imageData, {
+      cacheControl: "3600",
+      upsert: false,
+      contentType: `image/${safeExtension === "jpg" ? "jpeg" : safeExtension}`,
+    });
+  if (error) throw new Error(error.message);
+
+  return supabase.storage
+    .from(COMPLAINT_ATTACHMENT_BUCKET)
+    .getPublicUrl(path).data.publicUrl;
+}
+
 const STATUS_LABELS: Record<string, string> = {
   pending: "Pending",
   in_progress: "In Progress",
@@ -120,9 +157,25 @@ export async function submitComplaint(params: {
   issue: string;
   complaintType: string;
   attachmentUrl?: string | null;
+  attachmentUri?: string | null;
 }): Promise<{ success: boolean; error?: string; complaint?: UserComplaint }> {
   const issueText = `[${params.complaintType}] ${params.issue.trim()}`;
   const filedAt = new Date().toISOString();
+
+  let attachmentUrl = params.attachmentUrl ?? null;
+  if (params.attachmentUri) {
+    try {
+      attachmentUrl = await uploadComplaintAttachment(params.attachmentUri);
+    } catch (error) {
+      return {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : "Could not upload the complaint photo.",
+      };
+    }
+  }
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const randomPart = Math.floor(Math.random() * 0x100000000)
@@ -141,7 +194,7 @@ export async function submitComplaint(params: {
         issue: issueText,
         status: "pending",
         filed_at: filedAt,
-        attachment_url: params.attachmentUrl ?? null,
+        attachment_url: attachmentUrl,
       })
       .select()
       .single();

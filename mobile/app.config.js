@@ -24,7 +24,7 @@ module.exports = {
       googleServicesFile:
         process.env.GOOGLE_SERVICES_JSON ||
         appJson.expo.android.googleServicesFile,
-      versionCode: 1,
+      versionCode: 2,
       softwareKeyboardLayoutMode: "resize",
       permissions: [
         "INTERNET",

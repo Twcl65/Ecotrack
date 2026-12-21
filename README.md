@@ -33,7 +33,7 @@ The **service role key** is required for User Management to create login account
 
 Open the [Supabase SQL Editor](https://supabase.com/dashboard) and run `supabase/schema.sql`, followed by `supabase/users.sql` and `supabase/push-notifications.sql`. These scripts create the tables, RLS policies, seed data, signup trigger, and push event queue. Then run `supabase/monthly-collection-reports.sql`, `supabase/driver-garbage-collections.sql`, and `supabase/driver-collection-reporting.sql` to enable driver-submitted sack/kg totals in the admin Collection Report. Each schedule can have separate Input Collection and Calculate Collection records; only Input Collection contributes to the daily report totals. Run `supabase/vehicles.sql` and `supabase/vehicle-operations.sql` for the fleet, GPS odometer tracking, driver maintenance requests, vehicle photos, maintenance schedules/history, and driver access to vehicles on their own requests. Re-run `supabase/vehicle-operations.sql` on existing projects to add preferred maintenance month, vehicle photo storage, maintenance record tables, schedule-based vehicle access and maintenance requests, and schedule-selected odometer tracking. Vehicle-to-driver selection is managed on collection schedules; the driver's Manage Vehicle view uses their current or next scheduled vehicle. For immediate push delivery, deploy `supabase/functions/send-push` and configure the Database Webhook as described at the top of `supabase/push-notifications.sql`.
 
-Run `supabase/landing-metrics.sql` after the route and collection schedule tables exist. It enables the public landing page to show live, aggregated route count, ongoing collection count, and route distance without exposing schedule details.
+Run `supabase/landing-metrics.sql` after the route and collection schedule tables exist. It enables the public landing page to show live, aggregated route count, ongoing collection count, and route distance without exposing schedule details. Run `supabase/complaint-attachments.sql` to create the public complaint photo bucket and storage policies used by the web admin and resident app.
 
 ### 4. Create an admin user
 
@@ -58,7 +58,13 @@ For a manual SQL reset, keep `admin@ecotrack.com` in **Authentication → Users*
 
 ### Password recovery setup
 
-In Supabase Dashboard → **Authentication** → **Emails** → **Reset Password**, update the email template to show the one-time code using `{{ .Token }}` (for example: `Your ECOTRACK password reset code is {{ .Token }}.`). Do not use `{{ .ConfirmationURL }}` for this code-based flow. Users enter the code in the website or mobile app, which verifies it before changing the password. Configure a production SMTP provider in Supabase for dependable email delivery.
+In Supabase Dashboard → **Authentication** → **Emails** → **Reset Password**, use
+`{{ .ConfirmationURL }}` as the reset link in the email template. Users open that link to verify
+their recovery session, then choose a new password in the website or mobile app. Add the web
+callback URL (for example, `http://localhost:3000/auth/callback?next=/reset-password` and your
+production equivalent) and `ecotrack://reset-password` to **Authentication** → **URL
+Configuration** → **Redirect URLs**. Configure a production SMTP provider in Supabase for
+dependable email delivery.
 
 #### Configure Mailgun SMTP for web and mobile
 

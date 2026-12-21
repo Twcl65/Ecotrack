@@ -7,6 +7,7 @@ import type { AppRole } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 
 const TOKEN_STORAGE_KEY = "ecotrack-expo-push-token";
+const ENABLED_STORAGE_KEY = "ecotrack-push-notifications-enabled";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -18,10 +19,22 @@ Notifications.setNotificationHandler({
   }),
 });
 
+export async function getPushNotificationsEnabled(): Promise<boolean> {
+  const stored = await AsyncStorage.getItem(ENABLED_STORAGE_KEY);
+  return stored === null ? true : stored === "true";
+}
+
+export async function setPushNotificationsEnabled(
+  enabled: boolean
+): Promise<void> {
+  await AsyncStorage.setItem(ENABLED_STORAGE_KEY, enabled ? "true" : "false");
+}
+
 export async function registerPushToken(
   userId: string,
   appRole: AppRole
 ): Promise<{ error?: string }> {
+  if (!(await getPushNotificationsEnabled())) return {};
   if (Platform.OS === "web") return {};
   if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) {
     return {
@@ -29,6 +42,7 @@ export async function registerPushToken(
         "Remote push notifications are not supported in Expo Go. Install the ECOTRACK development build to enable them.",
     };
   }
+
   if (appRole !== "admin" && appRole !== "driver" && appRole !== "resident") {
     return { error: "Your account role cannot register for push notifications." };
   }

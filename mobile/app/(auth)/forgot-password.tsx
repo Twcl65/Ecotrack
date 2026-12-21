@@ -51,7 +51,10 @@ export default function ForgotPasswordScreen() {
       } else {
         router.replace({
           pathname: "/(auth)/reset-password",
-          params: { email: accountEmail },
+          params: {
+            email: accountEmail,
+            sentAt: Date.now().toString(),
+          },
         });
       }
     } catch (requestError) {
@@ -86,7 +89,7 @@ export default function ForgotPasswordScreen() {
           <Text style={styles.title}>Forgot your password?</Text>
           <Text style={styles.subtitle}>
             Enter the email address linked to your resident or driver account.
-            We’ll send you a one-time code.
+            We’ll send you a secure password reset link.
           </Text>
 
           <View style={styles.form}>
@@ -101,7 +104,7 @@ export default function ForgotPasswordScreen() {
             />
             {error ? <Text style={styles.error}>{error}</Text> : null}
             <AppButton
-              label="Send verification code"
+              label="Send reset link"
               onPress={handleSendReset}
               loading={loading}
             />

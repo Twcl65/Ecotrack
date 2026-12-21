@@ -17,6 +17,7 @@ import {
   type ComplaintThreadMessage,
 } from "@/app/dashboard/complaint/actions";
 import ArchivedBadge from "../ArchivedBadge";
+import ComplaintAttachmentImage from "./ComplaintAttachmentImage";
 import ComplaintStatusBadge from "./ComplaintStatusBadge";
 import type { Complaint } from "@/types/complaint";
 
@@ -39,6 +40,12 @@ export default function ComplaintMessagesDialog({
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [attachmentExpanded, setAttachmentExpanded] = useState(false);
+
+  function closeDialog() {
+    setAttachmentExpanded(false);
+    onClose();
+  }
 
   useEffect(() => {
     if (!open || !complaint) return;
@@ -114,7 +121,7 @@ export default function ComplaintMessagesDialog({
       <button
         type="button"
         className="absolute inset-0 bg-black/40"
-        onClick={onClose}
+        onClick={closeDialog}
         aria-label="Close messages dialog"
       />
       <section
@@ -134,7 +141,7 @@ export default function ComplaintMessagesDialog({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={closeDialog}
             className="rounded-lg p-1 text-gray-400 hover:bg-gray-100"
             aria-label="Close"
           >
@@ -176,14 +183,18 @@ export default function ComplaintMessagesDialog({
                   Attachment
                 </p>
                 {complaint.attachmentUrl ? (
-                  <a
-                    href={complaint.attachmentUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-1 inline-block text-sm font-medium text-eco-primary hover:underline"
+                  <button
+                    type="button"
+                    onClick={() => setAttachmentExpanded(true)}
+                    aria-label="Expand complaint photo"
+                    className="mt-2 block max-w-xs overflow-hidden rounded-lg text-left"
                   >
-                    View attachment
-                  </a>
+                    <ComplaintAttachmentImage
+                      src={complaint.attachmentUrl}
+                      className="max-h-48 w-full max-w-xs rounded-lg border border-gray-200 object-cover"
+                      emptyClassName="h-28 w-full max-w-xs rounded-lg border border-dashed border-gray-300 bg-gray-100"
+                    />
+                  </button>
                 ) : (
                   <p className="mt-1 text-xs italic text-gray-500">
                     No attachment uploaded.
@@ -237,6 +248,31 @@ export default function ComplaintMessagesDialog({
               )}
             </div>
           </section>
+          {attachmentExpanded && complaint.attachmentUrl ? (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Expanded complaint photo"
+              className="fixed inset-0 z-[70] flex items-center justify-center bg-black/90 p-4"
+              onClick={() => setAttachmentExpanded(false)}
+            >
+              <button
+                type="button"
+                onClick={() => setAttachmentExpanded(false)}
+                className="absolute right-4 top-4 rounded-full bg-black/50 p-2 text-white hover:bg-black/70"
+                aria-label="Close expanded complaint photo"
+              >
+                <X className="h-6 w-6" />
+              </button>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={complaint.attachmentUrl}
+                alt="Expanded complaint photo"
+                className="max-h-[90vh] max-w-[90vw] object-contain"
+                onClick={(event) => event.stopPropagation()}
+              />
+            </div>
+          ) : null}
         </div>
 
         {complaint.status === "resolved" ? (

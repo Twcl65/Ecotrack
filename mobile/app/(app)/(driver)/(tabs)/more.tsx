@@ -13,7 +13,6 @@ const MENU = [
   { icon: "bus-outline" as const, label: "Manage Vehicle", route: "/(app)/(driver)/vehicle" },
   { icon: "megaphone-outline" as const, label: "Announcements", route: "/(app)/(driver)/announcements" },
   { icon: "person-outline" as const, label: "Personal Information", route: "/(app)/(driver)/profile" },
-  { icon: "lock-closed-outline" as const, label: "Change Password", route: "/(app)/(driver)/profile" },
   { icon: "settings-outline" as const, label: "App Settings", route: "/(app)/(driver)/settings" },
   { icon: "information-circle-outline" as const, label: "About ECOTRACK", route: "/(app)/(driver)/about" },
   { icon: "help-circle-outline" as const, label: "Help & Support", route: "/(app)/(driver)/help-support" },

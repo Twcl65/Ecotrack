@@ -94,6 +94,7 @@ export default function ComplaintScreen() {
       barangay: values.barangay,
       complaintType: values.complaintType,
       issue: values.description,
+      attachmentUri: values.attachmentUri,
     });
     setSubmitting(false);
 

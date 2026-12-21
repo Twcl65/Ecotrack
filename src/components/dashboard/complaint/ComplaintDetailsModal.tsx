@@ -26,12 +26,14 @@ export default function ComplaintDetailsModal({
   const [showStatusUpdate, setShowStatusUpdate] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [attachmentExpanded, setAttachmentExpanded] = useState(false);
 
   if (!open || !complaint) return null;
 
   function closeModal() {
     setShowStatusUpdate(false);
     setError(null);
+    setAttachmentExpanded(false);
     onClose();
   }
 
@@ -108,11 +110,25 @@ export default function ComplaintDetailsModal({
           </DetailBlock>
 
           <DetailBlock label="Attachment">
-            <ComplaintAttachmentImage
-              src={complaint.attachmentUrl}
-              className="max-h-48 w-full max-w-xs rounded-lg border border-gray-200 object-cover"
-              emptyClassName="h-28 w-full max-w-xs rounded-lg border border-dashed border-gray-300 bg-gray-100"
-            />
+            <button
+              type="button"
+              onClick={() =>
+                complaint.attachmentUrl && setAttachmentExpanded(true)
+              }
+              disabled={!complaint.attachmentUrl}
+              aria-label={
+                complaint.attachmentUrl
+                  ? "Expand complaint photo"
+                  : "No complaint photo"
+              }
+              className="block max-w-xs overflow-hidden rounded-lg text-left disabled:cursor-default"
+            >
+              <ComplaintAttachmentImage
+                src={complaint.attachmentUrl}
+                className="max-h-48 w-full max-w-xs rounded-lg border border-gray-200 object-cover"
+                emptyClassName="h-28 w-full max-w-xs rounded-lg border border-dashed border-gray-300 bg-gray-100"
+              />
+            </button>
           </DetailBlock>
 
           {showStatusUpdate && !complaint.archivedAt && (
@@ -181,6 +197,31 @@ export default function ComplaintDetailsModal({
         </div>
         ) : null}
       </div>
+      {attachmentExpanded && complaint.attachmentUrl ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Expanded complaint photo"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/90 p-4"
+          onClick={() => setAttachmentExpanded(false)}
+        >
+          <button
+            type="button"
+            onClick={() => setAttachmentExpanded(false)}
+            className="absolute right-4 top-4 rounded-full bg-black/50 p-2 text-white hover:bg-black/70"
+            aria-label="Close expanded complaint photo"
+          >
+            <X className="h-6 w-6" />
+          </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={complaint.attachmentUrl}
+            alt="Expanded complaint photo"
+            className="max-h-[90vh] max-w-[90vw] object-contain"
+            onClick={(event) => event.stopPropagation()}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

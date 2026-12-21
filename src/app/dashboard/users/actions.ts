@@ -265,10 +265,7 @@ export async function updateSystemUser(
 
   const { data, error } = await supabase
     .from("system_users")
-    .update({
-      ...formToRow(values),
-      avatar_url: avatarUrlForUser(fullName, values.email),
-    })
+    .update(formToRow(values))
     .eq("id", id)
     .select()
     .single();

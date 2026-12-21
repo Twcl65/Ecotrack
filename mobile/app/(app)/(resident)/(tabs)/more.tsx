@@ -26,11 +26,6 @@ const MENU_ITEMS = [
     route: "/(app)/(resident)/profile",
   },
   {
-    icon: "lock-closed-outline" as const,
-    label: "Change Password",
-    route: "/(app)/(resident)/profile",
-  },
-  {
     icon: "settings-outline" as const,
     label: "App Settings",
     route: "/(app)/(resident)/settings",
